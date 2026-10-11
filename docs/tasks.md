@@ -228,25 +228,30 @@ Order matters: A0 to A3 are foundations; A4 onward can overlap where noted.
 - [x] Seed the 36 spells exactly as Master Doc 5.6 (Conflagration Wave: Attack, Continuous), stats inside caps. Done early in T3 (2026-10-11); tier per spell awaits founder confirmation.
 
 ### B3 Server-scored minigames (3 to 4)
-- [ ] Six element-group minigames; server-issued seed and deadline; client sends raw input events; server replays and scores; implausible input scores as minimum; auto-resolve under 5 seconds.
-- [ ] Tests: replay determinism, forged streams score minimum.
+- [x] Six element-group minigames; server-issued seed and deadline; client sends raw input events; server replays and scores; implausible input scores as minimum; auto-resolve under 5 seconds. `server/battle/minigames.ts`, overlays in `client/src/components/battle/Minigame.tsx` (2026-10-11).
+- [x] Tests: replay determinism, forged streams score minimum (`minigames.test.ts`).
 
 ### B4 Piloted sampling (0.5)
-- [ ] `minigame_results`; daily population medians per group (harness defaults until real data); piloted accuracy = w x owner_sample + (1 - w) x population_median, w = n / (n + 10), seeded per battle.
+- [x] `p0_minigame_results`; population medians per group, recomputed at most daily, harness defaults (0.6) until real data; piloted accuracy = w x owner_sample + (1 - w) x population_median, w = n / (n + 10), drawn with the battle's seeded generator (2026-10-11).
 
 ### B5 Opponents (4)
-- [ ] Profile snapshots, playstyle vector, rule-based move scoring with bounded randomness, matchmaking by strength band and sample size, vs-System bot labelled honestly.
-- [ ] Tests: determinism under fixed seed, no impossible casts.
+- [x] Profile snapshots (cut on every deck save, storing full spell stats), playstyle vector from the player's own casts, rule-based move scoring with bounded randomness, matchmaking by strength band and sample size, training construct labelled honestly (`pilot.ts`, `service.ts`, 2026-10-11).
+- [x] Tests: determinism under fixed seed, no impossible casts (`pilot.test.ts`).
 
 ### B6 Battle UI (5)
-- [ ] Socket.io session, battle screen per Master Doc 19, minigame overlays, Will feedback variant pools (6 to 8+ per band, Two-Step Verified), avatar selection (no Will shown) and guided first battle.
+- [x] Battle page `/battle`: avatar and deck, lobby, fight, minigame overlays, result, log; feedback phrase pools of 9 per band (`shared/battle-feedback.ts`, verified by a test); avatar selection shows health and mana only. Over tRPC, not Socket.io (the opponent is never online). Behind `FEATURES.battles` (2026-10-11).
+- [ ] **Not clicked through in a browser by anyone.** It type-checks and the server paths are tested; no dev server was started (founder rule). The founder's first battle is the real test.
+- [ ] Guided first battle (onboarding). Screen polish per Master Doc 19: spell art on the buttons, hit and cast animation.
 
 ### B7 Persistence and rematch (1.5)
-- [ ] Battle records with turn log and Will-band events; rematch notification (in-app inbox plus email digest).
+- [x] Battle records with turn log and Will-band events (`p0_battles`); in-app inbox with a rematch button (`p0_notifications`) (2026-10-11).
+- [ ] Email digest for rematch notices (needs the email provider: a live call, so the founder's go-ahead).
 
 ### B8 Balance and Will tuning (2.5)
-- [ ] Harness battle simulation: win rates by category, cast type, element, terrain; Will band dwell time per avatar; tune band edges and strain descriptor cut points.
-- [ ] Will leakage tests on every battle payload.
+- [x] Harness battle simulation (`pnpm harness:battles`): win rates by category, cast type, element, tier, avatar, playstyle and terrain; Will band dwell time per avatar. First report in `tools/balance-harness/reports/` (2026-10-11).
+- [x] Will leakage tests on every battle payload (engine fuzz, service test).
+- [x] First tuning pass: Will cost scale 0.6 in battle (Broken turns fell from about 40% to about 1%, turn-limit endings from 20% to 9%); Defense, Debuff and Buff strength and duration raised.
+- [ ] Second pass: Defense (14%), Environmental (19%), Regen (24%) and Trap (36%) are still outside 40 to 60. Strain descriptor cut points not revisited.
 
 ### A17 UI port from `arcanis-ui` (after A12, before A16)
 - [x] Ported the `arcanis-ui` system into `phase0/client`: tokens and panels (already shared), app shell (sidebar, mobile drawer, page transitions) with Phase 1a nav only (no Tower, Quests, Circle or XP from the prototype), `Page` frame, the design's spell card (name and flavor only on the face, tier by ornament not colour, accent from the art), gold "A" favicon. The prototype's icons were generic template assets and were not used. (2026-10-10)

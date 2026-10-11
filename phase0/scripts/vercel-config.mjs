@@ -20,6 +20,7 @@ export const SPA_ROUTES = [
   "/create",
   "/library",
   "/codex",
+  "/battle",
   "/spell/:id",
   "/s/:id",
   "/reviews",

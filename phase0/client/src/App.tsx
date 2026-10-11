@@ -5,6 +5,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { AppShell } from "@/components/layout/app-shell";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { RouteTitle } from "@/components/RouteTitle";
+import { FEATURES } from "@shared/constants";
 
 const Home = lazy(() => import("./pages/Home"));
 const Sanctum = lazy(() => import("./pages/Sanctum"));
@@ -13,6 +14,7 @@ const SignIn = lazy(() => import("./pages/SignIn"));
 const Create = lazy(() => import("./pages/Create"));
 const Library = lazy(() => import("./pages/Library"));
 const Codex = lazy(() => import("./pages/Codex"));
+const Battle = lazy(() => import("./pages/Battle"));
 const ShareSpell = lazy(() => import("./pages/ShareSpell"));
 const ReviewsPage = lazy(() => import("./pages/ReviewsPage"));
 const AdminMetrics = lazy(() => import("./pages/AdminMetrics"));
@@ -49,6 +51,7 @@ function App() {
               <Route path="/create" element={<Create />} />
               <Route path="/library" element={<Library />} />
               <Route path="/codex" element={<Codex />} />
+              {FEATURES.battles && <Route path="/battle" element={<Battle />} />}
               <Route path="/spell/:spellId" element={<ShareSpell />} />
               {/* Alias never rewritten to the OG renderer (see vercel.json). */}
               <Route path="/s/:spellId" element={<ShareSpell />} />

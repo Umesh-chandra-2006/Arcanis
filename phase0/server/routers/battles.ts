@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
-import { router, protectedProcedure } from "../_core/trpc";
+import { router, protectedProcedure as signedIn } from "../_core/trpc";
+import { FEATURES } from "../../shared/constants";
 import { AVATAR_CHOICE_KEYS, BATTLE, BATTLE_MESSAGES } from "../../shared/battle";
 import { BattleError } from "../battle/engine";
 import { MinigameEventsSchema } from "../battle/minigames";
@@ -37,6 +38,11 @@ async function rules<T>(run: () => Promise<T>): Promise<T> {
 }
 
 // Battles call no provider and spend nothing, but every route still needs a session.
+const protectedProcedure = signedIn.use(({ next }) => {
+  if (!FEATURES.battles) throw new TRPCError({ code: "FORBIDDEN", message: "Battles are not open yet." });
+  return next();
+});
+
 export const battlesRouter = router({
   deck: protectedProcedure.query(({ ctx }) => getDeck(ctx.user.id)),
 

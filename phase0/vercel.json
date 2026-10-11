@@ -77,6 +77,10 @@
       "destination": "/index.html"
     },
     {
+      "source": "/battle",
+      "destination": "/index.html"
+    },
+    {
       "source": "/spell/:id",
       "destination": "/index.html"
     },

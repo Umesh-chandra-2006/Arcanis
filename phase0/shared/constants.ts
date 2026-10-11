@@ -19,8 +19,13 @@ export const SPARK = {
  * 2026-10-11). While it is off, `spells.mend` refuses and no refine button or
  * rune count is shown; runes are still minted, so players have them on day one.
  */
-export const FEATURES: { refinement: boolean } = {
+export const FEATURES: { refinement: boolean; battles: boolean } = {
   refinement: false,
+  /**
+   * Async battles (Phase 1b). On in the battle branch so they can be tested;
+   * off, the Battle page and nav entry are gone and every `battles` route refuses.
+   */
+  battles: true,
 };
 
 /** Player feedback (v7.7): what a note is about. */
