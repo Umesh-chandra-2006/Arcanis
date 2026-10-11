@@ -449,6 +449,110 @@ export const p0Feedback = mysqlTable(
   })
 );
 
+// ---- Phase 1b battles (Build Plan 8, 9) ----
+
+/** The player's current deck and avatar. A profile snapshot is cut from it on every save. */
+export const p0Decks = mysqlTable("p0_decks", {
+  userId: int("user_id").primaryKey(),
+  spellIds: json("spell_ids").$type<string[]>().notNull(),
+  avatar: varchar("avatar", { length: 24 }).notNull(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
+/**
+ * A stored opponent (Build Plan 8.5): the deck as it was, with full spell
+ * stats, so a battle against it is reproducible after the owner edits the deck.
+ */
+export const p0ProfileSnapshots = mysqlTable(
+  "p0_profile_snapshots",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    userId: int("user_id").notNull(),
+    deck: json("deck").notNull(),
+    avatar: varchar("avatar", { length: 24 }).notNull(),
+    strengthBand: int("strength_band").notNull(),
+    aggression: double("aggression").notNull().default(0.5),
+    riskTolerance: double("risk_tolerance").notNull().default(0.5),
+    resourceDiscipline: double("resource_discipline").notNull().default(0.5),
+    /** Finished battles behind the vector; also bands fresh decks away from veterans. */
+    sampleSize: int("sample_size").notNull().default(0),
+    isActive: boolean("is_active").notNull().default(true),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (table) => ({
+    poolIdx: index("p0_profile_snapshots_pool_idx").on(table.isActive, table.strengthBand),
+    userIdx: index("p0_profile_snapshots_user_idx").on(table.userId, table.isActive),
+  })
+);
+
+/**
+ * One battle. `session` is the live server-side state while it runs (it holds
+ * Will numbers and never leaves the server); `version` guards concurrent turns.
+ */
+export const p0Battles = mysqlTable(
+  "p0_battles",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    humanId: int("human_id").notNull(),
+    humanSnapshotId: varchar("human_snapshot_id", { length: 36 }),
+    opponentSnapshotId: varchar("opponent_snapshot_id", { length: 36 }),
+    opponentUserId: int("opponent_user_id"),
+    opponentType: mysqlEnum("opponent_type", ["profile", "system_bot"]).notNull(),
+    mode: mysqlEnum("mode", ["brawl", "training"]).notNull().default("brawl"),
+    terrain: varchar("terrain", { length: 32 }).notNull(),
+    seed: int("seed").notNull(),
+    status: mysqlEnum("status", ["active", "finished"]).notNull().default("active"),
+    winner: mysqlEnum("winner", ["human", "opponent", "draw"]),
+    session: json("session").notNull(),
+    version: int("version").notNull().default(0),
+    turnsPlayed: int("turns_played").notNull().default(0),
+    /** Compact turn log for replay, and the Will-band events for tuning the feedback strings. */
+    turnLog: json("turn_log"),
+    willBandEvents: json("will_band_events"),
+    /** The human's casts (category, cast type, MP share): the source of the playstyle vector. */
+    humanCasts: json("human_casts"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    endedAt: timestamp("ended_at"),
+  },
+  (table) => ({
+    humanIdx: index("p0_battles_human_idx").on(table.humanId, table.createdAt),
+    opponentIdx: index("p0_battles_opponent_idx").on(table.opponentUserId, table.createdAt),
+  })
+);
+
+/** Server-scored minigame results (Build Plan 8.4). Feeds piloted accuracy (8.5). */
+export const p0MinigameResults = mysqlTable(
+  "p0_minigame_results",
+  {
+    id: int("id").autoincrement().primaryKey(),
+    userId: int("user_id").notNull(),
+    elementGroup: varchar("element_group", { length: 16 }).notNull(),
+    accuracy: double("accuracy").notNull(),
+    battleId: varchar("battle_id", { length: 36 }),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (table) => ({
+    userIdx: index("p0_minigame_results_user_idx").on(table.userId, table.elementGroup, table.createdAt),
+    groupIdx: index("p0_minigame_results_group_idx").on(table.elementGroup, table.createdAt),
+  })
+);
+
+/** In-app inbox (Build Plan 8.5): "profile_defeated" and whatever follows. */
+export const p0Notifications = mysqlTable(
+  "p0_notifications",
+  {
+    id: varchar("id", { length: 36 }).primaryKey(),
+    userId: int("user_id").notNull(),
+    kind: varchar("kind", { length: 32 }).notNull(),
+    payload: json("payload").notNull(),
+    readAt: timestamp("read_at"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (table) => ({
+    userIdx: index("p0_notifications_user_idx").on(table.userId, table.createdAt),
+  })
+);
+
 export type Phase0User = typeof p0Users.$inferSelect;
 export type Phase0ForgeQueueEntry = typeof p0ForgeQueue.$inferSelect;
 export type Phase0Spell = typeof p0Spells.$inferSelect;
@@ -460,3 +564,6 @@ export type Phase0ProviderCall = typeof p0ProviderCalls.$inferSelect;
 export type Phase0BreakerDay = typeof p0BreakerDays.$inferSelect;
 export type Phase0GenerationRun = typeof p0GenerationRuns.$inferSelect;
 export type Phase0ModerationEvent = typeof p0ModerationEvents.$inferSelect;
+export type Phase0Battle = typeof p0Battles.$inferSelect;
+export type Phase0ProfileSnapshot = typeof p0ProfileSnapshots.$inferSelect;
+export type Phase0Notification = typeof p0Notifications.$inferSelect;

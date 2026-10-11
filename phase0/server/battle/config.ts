@@ -106,8 +106,8 @@ export const BATTLE_CONFIG = {
   },
   /** Master Doc 11.8: a timed-out turn casts a random Instant at minimum damage. */
   timeoutAccuracy: 0,
-  /** Safety stop. The side with the larger share of HP left wins. */
-  maxTurns: 80,
+  /** Two exhausted mages would otherwise stall: at this turn the side with the larger share of HP left wins. */
+  maxTurns: 40,
 };
 
 export type BattleConfig = typeof BATTLE_CONFIG;

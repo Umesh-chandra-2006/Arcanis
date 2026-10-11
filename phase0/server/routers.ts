@@ -9,6 +9,7 @@ import { referralsRouter } from "./routers/referrals";
 import { profileRouter } from "./routers/profile";
 import { sparkRouter } from "./routers/spark";
 import { feedbackRouter } from "./routers/feedback";
+import { battlesRouter } from "./routers/battles";
 
 export const appRouter = router({
   auth: authRouter,
@@ -21,6 +22,7 @@ export const appRouter = router({
   profile: profileRouter,
   spark: sparkRouter,
   feedback: feedbackRouter,
+  battles: battlesRouter,
 });
 
 export type AppRouter = typeof appRouter;

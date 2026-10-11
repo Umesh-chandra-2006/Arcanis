@@ -51,4 +51,6 @@ export const SERVER_EVENTS = [
   "codex_shared", // props: spellId, shared, from (lab | spellbook)
   "codex_voted", // props: spellId, value
   "feedback_given", // props: kind, source, rating
+  "battle_started", // props: mode, opponent_type, terrain, rematch
+  "battle_finished", // props: mode, opponent_type, terrain, turns, outcome
 ] as const;

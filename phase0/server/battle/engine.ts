@@ -43,7 +43,7 @@ const capTier = (tier: Tier) => (tier === "Freestyle" ? "Basic" : tier);
 const lerp = ([lo, hi]: readonly [number, number], t: number) => lo + (hi - lo) * t;
 
 /** mulberry32. Advances the state held in the battle. */
-function nextRandom(s: { rng: number }): number {
+export function nextRandom(s: { rng: number }): number {
   s.rng = (s.rng + 0x6d2b79f5) >>> 0;
   let t = s.rng;
   t = Math.imul(t ^ (t >>> 15), t | 1);
@@ -64,7 +64,7 @@ export function willBand(c: Pick<Combatant, "will" | "willCapacity">, cfg: Battl
 const collapsed = (band: WillBand) => band === "failing" || band === "broken";
 const strained = (band: WillBand) => band === "strained" || collapsed(band);
 
-function components(spell: BattleSpell, cfg: BattleConfig): Array<[Category, number]> {
+export function components(spell: BattleSpell, cfg: BattleConfig = BATTLE_CONFIG): Array<[Category, number]> {
   if (spell.category !== "Hybrid") return [[spell.category, 1]];
   const share = cfg.effects.hybridShare;
   const first = spell.hybridPrimary ?? "Attack";
@@ -74,13 +74,13 @@ function components(spell: BattleSpell, cfg: BattleConfig): Array<[Category, num
 const DAMAGING: readonly Category[] = ["Attack", "Physical", "Drain"];
 const isOffensive = (spell: BattleSpell, cfg: BattleConfig) => components(spell, cfg).some(([c]) => DAMAGING.includes(c));
 
-function trapProfile(spell: BattleSpell): TrapProfile {
+export function trapProfile(spell: BattleSpell): TrapProfile {
   if (spell.trap) return spell.trap;
   const trigger = spell.category === "Buff" ? "on_own_offensive_cast" : "on_opponent_attack";
   return { visibility: "visible", trigger };
 }
 
-function summonProfile(spell: BattleSpell, cfg: BattleConfig): SummonProfile {
+export function summonProfile(spell: BattleSpell, cfg: BattleConfig = BATTLE_CONFIG): SummonProfile {
   if (spell.summon) return spell.summon;
   const d = cfg.summon.defaults[capTier(spell.tier)];
   return {
@@ -93,7 +93,7 @@ function summonProfile(spell: BattleSpell, cfg: BattleConfig): SummonProfile {
   };
 }
 
-function terrainMods(s: BattleState, spell: BattleSpell, cfg: BattleConfig): { damage: number; mp: number } {
+export function terrainMods(s: BattleState, spell: BattleSpell, cfg: BattleConfig = BATTLE_CONFIG): { damage: number; mp: number } {
   const t: TerrainDef = TERRAINS[s.terrain.key];
   const T = cfg.terrain;
   let damage = 1;
