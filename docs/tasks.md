@@ -218,9 +218,11 @@ Order matters: A0 to A3 are foundations; A4 onward can overlap where noted.
 
 
 ### B1 Battle engine (8 to 10)
-- [ ] Pure, data-driven turn resolution in fixed order (Build Plan 8.2); all 10 categories and 5 cast types; variable damage; interruption and consequences; one trap slot; one summon (autonomous and controlled); 15 terrains with modifiers and reshape.
-- [ ] Will capacity and current Will, percentage bands from config, server emits band keys only.
-- [ ] Scenario tests per mechanic (Build Plan Section 16).
+- [x] Pure, data-driven turn resolution in fixed order (Build Plan 8.2); all 10 categories and 5 cast types; variable damage; interruption and consequences; one trap slot; one summon (autonomous and controlled); 15 terrains with modifiers and reshape. `phase0/server/battle/` (`engine.ts`, `config.ts`, `types.ts`, `view.ts`), 2026-10-11. `resolveTurn(state, action)` returns a new state; all randomness comes from the seed in the state.
+- [x] Will capacity and current Will, percentage bands from config, server emits band keys only. `toBattleView` is the only shape that may leave the server.
+- [x] Scenario tests per mechanic (Build Plan Section 16): 54 tests in `server/battle/engine.test.ts`, including 90 seeded random battles over every terrain with exact replay and a Will leak check on every view. No database, no providers.
+- Open, needs the founder (the docs give no number or rule; the engine runs on starting values in `config.ts`): effect strength for Defense, Debuff, Buff and Regen; the Charged and Channeled multipliers; knockoff size; Will and MP drain per sustained turn; summon skill drain and instability odds; the "standard decrement" for an opposed terrain. Not built because the docs do not define them: "partially resists terrain", the Void Rift special (nothing in the model for it to ignore), sustained traps. Approximated from classification: Volcanic Rift (passive damage to summons), Storm Peaks (Instant Attack spells count as projectiles), Arcane Spire (Hybrid, Charged, Channeled count as complex).
+- Spell rows lack data the engine needs; it uses defaults until creation supplies them (B9): `summon_profile`, trap visibility and an engine trigger for the freeform trap condition, `scaling_factor`, `mp_modifier`, what a Regen or Drain restores, what a Debuff reduces.
 
 ### B2 Platform spells (1)
 - [x] Seed the 36 spells exactly as Master Doc 5.6 (Conflagration Wave: Attack, Continuous), stats inside caps. Done early in T3 (2026-10-11); tier per spell awaits founder confirmation.
