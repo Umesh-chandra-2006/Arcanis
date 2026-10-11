@@ -97,7 +97,7 @@ function scoreSpell(s: BattleState, side: Side, spell: BattleSpell, mpCost: numb
   if (has(DEFENSE)) score *= hpShare < 0.35 ? 2.2 : hpShare > 0.85 ? 0.15 : 1;
   const band = willBand(me, cfg);
   if (parts.includes("Regen") && band !== "sharp" && band !== "steady") score *= 2.5;
-  const after = (me.will - spell.willCostMax) / Math.max(1, me.willCapacity);
+  const after = (me.will - spell.willCostMax * cfg.willCost.battleScale) / Math.max(1, me.willCapacity);
   if (after < cfg.willBands.failing) score *= 0.1;
   else if (after < cfg.willBands.strained) score *= 0.5;
   if (has(OFFENSE) && spell.castType === "Instant" && avg >= foe.hp) score *= 3;

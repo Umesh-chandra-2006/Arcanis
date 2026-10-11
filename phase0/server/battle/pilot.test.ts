@@ -103,7 +103,7 @@ describe("the pilot", () => {
       b: mage([spell("y")]),
     });
     s = structuredClone(s);
-    s.a.will = 42;
+    s.a.will = 26;
     const r = { rng: 9 };
     for (let i = 0; i < 20; i++) {
       const action = chooseAction(s, NEUTRAL_PLAYSTYLE, () => 0.5, () => nextRandom(r));

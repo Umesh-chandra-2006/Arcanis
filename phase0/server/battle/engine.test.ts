@@ -2,9 +2,32 @@
 import { describe, it, expect } from "vitest";
 import { CAST_TYPES, CATEGORIES, ELEMENTS } from "../../shared/taxonomy";
 import { BATTLE_CONFIG, TERRAIN_KEYS, type TerrainKey } from "./config";
-import { BattleError, castableSpells, createBattle, forfeit, mpCostOf, resolveTurn, willBand } from "./engine";
+import * as engine from "./engine";
+import { BattleError, willBand } from "./engine";
 import { toBattleView } from "./view";
 import type { BattleAction, BattleSpell, BattleState, CombatantInit, Side } from "./types";
+
+// The scenarios pin the numbers they were written against, so retuning config.ts
+// through the harness does not rewrite the mechanics tests.
+const CFG = {
+  ...BATTLE_CONFIG,
+  maxTurns: 40,
+  willCost: { ...BATTLE_CONFIG.willCost, battleScale: 1 },
+  effects: {
+    ...BATTLE_CONFIG.effects,
+    defense: [0.2, 0.5] as readonly [number, number],
+    debuff: [0.15, 0.4] as readonly [number, number],
+    buff: [0.15, 0.4] as readonly [number, number],
+    shieldTurns: 1,
+    debuffTurns: 2,
+    buffTurns: 2,
+  },
+};
+const createBattle = (init: Parameters<typeof engine.createBattle>[0]) => engine.createBattle(init, CFG);
+const resolveTurn = (s: BattleState, action: BattleAction) => engine.resolveTurn(s, action, CFG);
+const forfeit = (s: BattleState, side: Side) => engine.forfeit(s, side, CFG);
+const mpCostOf = (s: BattleState, sp: BattleSpell) => engine.mpCostOf(s, sp, CFG);
+const castableSpells = (s: BattleState) => engine.castableSpells(s, CFG);
 
 function spell(id: string, over: Partial<BattleSpell> = {}): BattleSpell {
   return {
@@ -111,7 +134,7 @@ describe("turns, damage and the win check", () => {
     let s = start([bolt], [bolt], { a: { hp: 500 }, b: { hp: 500 } });
     s = cast(s, "bolt");
     while (s.status === "active") s = pass(s);
-    expect(s.turn).toBe(BATTLE_CONFIG.maxTurns);
+    expect(s.turn).toBe(CFG.maxTurns);
     expect(s.winner).toBe("a");
   });
 });
@@ -670,7 +693,7 @@ describe("every category and cast type, on every terrain", () => {
         expect(c.will).toBeLessThanOrEqual(c.willCapacity);
         expect(Number.isInteger(c.hp) && Number.isInteger(c.mp)).toBe(true);
       }
-      expect(s.turn).toBeLessThanOrEqual(BATTLE_CONFIG.maxTurns);
+      expect(s.turn).toBeLessThanOrEqual(CFG.maxTurns);
     }
     return { final: s, actions, initial };
   }

@@ -11,6 +11,13 @@ export const BATTLE_CONFIG = {
   /** Master Doc 2.1 "knockoff cast": reduced damage ceiling, slightly higher MP cost. */
   knockoff: { damageCeiling: 0.6, mpCost: 1.15 },
   willCost: {
+    /**
+     * Applied to every cast's Will cost in battle. Harness finding (2026-10-11):
+     * at 1, the Master Doc's costs against the Master Doc's avatar Will leave a
+     * default avatar Broken for about 40% of its turns, and one battle in five
+     * runs to the turn limit. Founder to confirm or change the doc numbers.
+     */
+    battleScale: 0.6,
     /** Master Doc 5.1: Physical costs less Will, Hybrid 20% more (doc). */
     physical: 0.8,
     hybrid: 1.2,
@@ -35,14 +42,14 @@ export const BATTLE_CONFIG = {
     channelBacklashHpShare: 0.05,
   },
   effects: {
-    /** Effect strength at the bottom and top of the tier's damage range. Aura Veil's 30% and Runic Amplifier's 25% sit inside. */
-    defense: [0.2, 0.5] as readonly [number, number],
-    debuff: [0.15, 0.4] as readonly [number, number],
-    buff: [0.15, 0.4] as readonly [number, number],
+    /** Effect strength at the bottom and top of the tier's damage range. Raised after the first harness run: these categories lost far too often. */
+    defense: [0.3, 0.6] as readonly [number, number],
+    debuff: [0.2, 0.5] as readonly [number, number],
+    buff: [0.2, 0.5] as readonly [number, number],
     /** Turns of the affected side that the effect covers. */
-    shieldTurns: 1,
-    debuffTurns: 2,
-    buffTurns: 2,
+    shieldTurns: 2,
+    debuffTurns: 3,
+    buffTurns: 3,
     /** Stacked effects of one kind never exceed this. */
     stackCap: 0.8,
     regenHp: 0.75,

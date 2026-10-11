@@ -24,6 +24,7 @@
     "images:migrate": "tsx scripts/migrate-images.ts",
     "account:delete": "tsx scripts/account-deletion.ts",
     "harness": "tsx tools/balance-harness/harness.ts",
+    "harness:battles": "tsx tools/balance-harness/battle-sim.ts",
     "cost-report": "tsx tools/cost-report/cost-report.ts",
     "vercel:config": "node scripts/vercel-config.mjs",
     "corpus:run": "tsx tools/balance-harness/corpus-run.ts"

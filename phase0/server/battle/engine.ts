@@ -276,6 +276,7 @@ function engine(s: BattleState, cfg: BattleConfig) {
 
   function willCostOf(spell: BattleSpell): number {
     let cost = spell.willCostMin + rand() * (spell.willCostMax - spell.willCostMin);
+    cost *= cfg.willCost.battleScale;
     if (spell.category === "Physical") cost *= cfg.willCost.physical;
     if (spell.category === "Hybrid") cost *= cfg.willCost.hybrid;
     cost *= cfg.willCost.proficiency[clamp((spell.proficiencyTier ?? 1) - 1, 0, 4)];
