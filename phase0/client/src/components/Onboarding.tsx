@@ -10,16 +10,17 @@ import { toast } from "sonner";
 
 /**
  * The dialogs that follow a sign-in (Master Doc v7.5).
- * - Welcome (v7.8): shown once, after the player's first spell, when they move
- *   on from the card. A password is required unless they already set one in
- *   their profile (it saves an email on every later sign-in); the name and
- *   update emails are optional.
+ * - Welcome (v7.8, v7.10): shown once, after the player's first spell, when they
+ *   move on from the card or first press a share button on it. A password is
+ *   required unless they already set one in their profile (it saves an email on
+ *   every later sign-in); the name and update emails are optional, except that
+ *   a share needs a name. A name already chosen is not asked for again.
  * - Set a password: an older account that has none yet.
  * - New password: offered after an emailed sign-in to an account that already
  *   has one, which is the forgot-password path. This one can be dismissed.
  */
 export function Onboarding() {
-  const { user, login, resetOffer, dismissResetOffer, holdWelcome } = useAuth();
+  const { user, login, resetOffer, dismissResetOffer, holdWelcome, welcomeShare, requestWelcome } = useAuth();
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   const [again, setAgain] = useState("");
@@ -30,22 +31,29 @@ export function Onboarding() {
   const spells = trpc.spells.mySpells.useQuery(undefined, { enabled: !!user && !user.onboarded });
 
   if (!user) return null;
-  const welcomeDue = (spells.data?.length ?? 0) > 0 && !holdWelcome;
+  const welcomeDue = welcomeShare !== null || ((spells.data?.length ?? 0) > 0 && !holdWelcome);
   const mode = !user.onboarded ? (welcomeDue ? "welcome" : null) : !user.hasPassword ? "password" : resetOffer ? "reset" : null;
   if (!mode) return null;
 
   // A player can set a password in their profile before the welcome appears.
   const askPassword = mode !== "welcome" || !user.hasPassword;
+  const askName = mode === "welcome" && !user.nameChosen;
+  const nameRequired = askName && welcomeShare !== null;
   const busy = complete.isPending || setNew.isPending;
   const mismatch = again.length > 0 && again !== password;
   const passwordOk = password.length >= 8 && again === password;
-  const nameOk = name.trim().length === 0 || name.trim().length >= 3;
+  const nameOk = name.trim().length >= 3 || (name.trim().length === 0 && !nameRequired);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
       if (mode === "welcome") {
-        login(await complete.mutateAsync({ name: name.trim() || undefined, password: askPassword ? password : undefined, updatesOptIn: updates }));
+        login(await complete.mutateAsync({ name: askName ? name.trim() || undefined : undefined, password: askPassword ? password : undefined, updatesOptIn: updates }));
+        if (welcomeShare) {
+          // Browsers only open a share from a fresh tap, and saving can outlast the one that opened this dialog.
+          toast.success("You are ready to share", { action: { label: "Share", onClick: welcomeShare }, duration: 15000 });
+          requestWelcome(null);
+        }
       } else {
         login(await setNew.mutateAsync({ password }));
         if (mode === "reset") {
@@ -63,9 +71,15 @@ export function Onboarding() {
   const copy = {
     welcome: {
       title: "Welcome to Arcanis",
-      description: askPassword
-        ? "Your first spell is yours. Choose a password, so you can return without waiting for an email."
-        : "Your first spell is yours. Choose a name for your mage, if you like.",
+      description: nameRequired
+        ? askPassword
+          ? "Your spell will be shared under your mage's name. Choose a password too, so you can return without waiting for an email."
+          : "Your spell will be shared under your mage's name."
+        : askPassword
+          ? "Your first spell is yours. Choose a password, so you can return without waiting for an email."
+          : askName
+            ? "Your first spell is yours. Choose a name for your mage, if you like."
+            : "Your first spell is yours.",
       action: "Enter Arcanis",
     },
     password: {
@@ -94,12 +108,12 @@ export function Onboarding() {
           <DialogDescription>{copy.description}</DialogDescription>
         </DialogHeader>
         <form className="space-y-4" onSubmit={submit}>
-          {mode === "welcome" && (
+          {askName && (
             <div className="space-y-1.5">
               <Label htmlFor="onb-name">
-                Name your mage <span className="font-normal text-muted-foreground">(optional)</span>
+                Name your mage {!nameRequired && <span className="font-normal text-muted-foreground">(optional)</span>}
               </Label>
-              <Input id="onb-name" autoFocus maxLength={24} placeholder="Ember of the Vale" value={name} onChange={(e) => setName(e.target.value)} />
+              <Input id="onb-name" autoFocus required={nameRequired} minLength={nameRequired ? 3 : undefined} maxLength={24} placeholder="Ember of the Vale" value={name} onChange={(e) => setName(e.target.value)} />
               <p className="text-[11px] text-muted-foreground">Shown on your spells and reviews. You can change it later.</p>
             </div>
           )}
@@ -110,7 +124,7 @@ export function Onboarding() {
             <PasswordInput
               id="onb-password"
               autoComplete="new-password"
-              autoFocus={mode !== "welcome"}
+              autoFocus={!askName}
               required
               minLength={8}
               maxLength={72}
