@@ -81,6 +81,30 @@ function signInEmail(link: string, code: string) {
   };
 }
 
+/** One count for every sign-in email, all players together (fixed UTC day). Starts with "signin:email" so a failed send gives it back. */
+export const SIGNIN_EMAIL_DAY_KEY = "signin:email-global-day";
+
+/** Tells the founder, once a UTC day, that the sign-in email cap was reached. Never throws. */
+async function alertSigninEmailCap(count: number, now: number): Promise<void> {
+  try {
+    const first = await hitRateLimit("signin:email-cap-alert", 1, 86_400, now);
+    if (!first.allowed) return;
+    console.error(`[Sign-in] daily email cap of ${ENV.dailySigninEmailLimit} reached; sign-in emails paused until 00:00 UTC`);
+    if (!ENV.founderAlertEmail) return;
+    await sendEmail(
+      { surface: "email" },
+      {
+        to: ENV.founderAlertEmail,
+        subject: "Arcanis: sign-in emails paused for today",
+        text: `Sign-in emails reached today's cap of ${ENV.dailySigninEmailLimit} (request ${count}). New players cannot get a code until 00:00 UTC; password sign-in still works.\nIf this is real traffic, raise DAILY_SIGNIN_EMAIL_LIMIT within the email provider's quota. If not, someone is sending sign-in requests in bulk.`,
+        html: `<p>Sign-in emails reached today's cap of ${ENV.dailySigninEmailLimit} (request ${count}). New players cannot get a code until 00:00 UTC; password sign-in still works.</p><p>If this is real traffic, raise DAILY_SIGNIN_EMAIL_LIMIT within the email provider's quota. If not, someone is sending sign-in requests in bulk.</p>`,
+      }
+    );
+  } catch (error) {
+    console.error("[Sign-in] cap alert failed:", error);
+  }
+}
+
 export interface RequestContext {
   ip: string | null;
   deviceId: string | null;
@@ -102,10 +126,20 @@ export async function requestSignIn(email: string, req: RequestContext, signup?:
   ];
   if (req.ip) limits.push([`signin:ip:${req.ip}`, 20, 3_600]);
   if (req.deviceId) limits.push([`signin:device:${req.deviceId}`, 10, 86_400]);
+  // Last, so a request the limits above refuse does not count: a cap on all sign-in emails together. The
+  // per-address limits do not stop a script that cycles through addresses, and the IP and device limits rest
+  // on what the caller sends. Without it one script can use up the email provider's daily quota (sign-in
+  // stops for everyone) and send to addresses that bounce, which puts the sending account at risk.
+  limits.push([SIGNIN_EMAIL_DAY_KEY, ENV.dailySigninEmailLimit, 86_400]);
   const now = Date.now();
   for (const [key, limit, windowSeconds] of limits) {
     const result = await hitRateLimit(key, limit, windowSeconds, now);
-    if (!result.allowed) throw new AuthError(VALIDATION_MESSAGES.SIGNIN_RATE_LIMITED, "rate_limited");
+    if (result.allowed) continue;
+    if (key === SIGNIN_EMAIL_DAY_KEY) {
+      void alertSigninEmailCap(result.count, now);
+      throw new AuthError(VALIDATION_MESSAGES.SIGNIN_EMAILS_PAUSED, "rate_limited");
+    }
+    throw new AuthError(VALIDATION_MESSAGES.SIGNIN_RATE_LIMITED, "rate_limited");
   }
   if (Math.random() < 0.02) void sweepRateLimits().catch(() => {});
 
