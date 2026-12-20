@@ -18,7 +18,7 @@ export function ShareButtons({ spellId, spellName, className }: { spellId: strin
   const { isAuthenticated } = useAuth();
   const myCode = trpc.referrals.myCode.useQuery(undefined, { enabled: isAuthenticated, staleTime: Infinity });
   const track = trpc.analytics.track.useMutation();
-  const { gate, dialog } = useNameGate();
+  const { gate, dialog } = useNameGate({ ownsSpell: true });
   const [copied, setCopied] = useState<"link" | "discord" | null>(null);
   const url = shareUrlFor(spellId, myCode.data?.code);
   const canShareNatively = typeof navigator !== "undefined" && typeof navigator.share === "function";

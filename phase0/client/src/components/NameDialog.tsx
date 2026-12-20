@@ -45,13 +45,18 @@ export function NameDialog({ open, onOpenChange, onNamed }: { open: boolean; onO
   );
 }
 
-/** Runs `action` now if the player has a name, otherwise after they pick one. */
-export function useNameGate() {
-  const { user } = useAuth();
+/**
+ * Runs `action` now if the player has a name, otherwise after they pick one.
+ * `ownsSpell` marks a share of the player's own spell: if they have not had the
+ * welcome yet, it opens that instead, so they are asked once (v7.10).
+ */
+export function useNameGate({ ownsSpell = false }: { ownsSpell?: boolean } = {}) {
+  const { user, requestWelcome } = useAuth();
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState<(() => void) | null>(null);
   const gate = (action: () => void) => {
     if (!user || user.nameChosen) return action();
+    if (ownsSpell && !user.onboarded) return requestWelcome(action);
     setPending(() => action);
     setOpen(true);
   };
