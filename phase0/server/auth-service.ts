@@ -85,19 +85,19 @@ function signInEmail(link: string, code: string) {
 export const SIGNIN_EMAIL_DAY_KEY = "signin:email-global-day";
 
 /** Tells the founder, once a UTC day, that the sign-in email cap was reached. Never throws. */
-async function alertSigninEmailCap(count: number, now: number): Promise<void> {
+async function alertSigninEmailCap(count: number, limit: number, now: number): Promise<void> {
   try {
     const first = await hitRateLimit("signin:email-cap-alert", 1, 86_400, now);
     if (!first.allowed) return;
-    console.error(`[Sign-in] daily email cap of ${ENV.dailySigninEmailLimit} reached; sign-in emails paused until 00:00 UTC`);
+    console.error(`[Sign-in] daily email cap of ${limit} reached; sign-in emails paused until 00:00 UTC`);
     if (!ENV.founderAlertEmail) return;
     await sendEmail(
       { surface: "email" },
       {
         to: ENV.founderAlertEmail,
         subject: "Arcanis: sign-in emails paused for today",
-        text: `Sign-in emails reached today's cap of ${ENV.dailySigninEmailLimit} (request ${count}). New players cannot get a code until 00:00 UTC; password sign-in still works.\nIf this is real traffic, raise DAILY_SIGNIN_EMAIL_LIMIT within the email provider's quota. If not, someone is sending sign-in requests in bulk.`,
-        html: `<p>Sign-in emails reached today's cap of ${ENV.dailySigninEmailLimit} (request ${count}). New players cannot get a code until 00:00 UTC; password sign-in still works.</p><p>If this is real traffic, raise DAILY_SIGNIN_EMAIL_LIMIT within the email provider's quota. If not, someone is sending sign-in requests in bulk.</p>`,
+        text: `Sign-in emails reached today's cap of ${limit} (request ${count}). New players cannot get a code until 00:00 UTC; password sign-in still works.\nIf this is real traffic, raise DAILY_SIGNIN_EMAIL_LIMIT within the email provider's quota. If not, someone is sending sign-in requests in bulk.`,
+        html: `<p>Sign-in emails reached today's cap of ${limit} (request ${count}). New players cannot get a code until 00:00 UTC; password sign-in still works.</p><p>If this is real traffic, raise DAILY_SIGNIN_EMAIL_LIMIT within the email provider's quota. If not, someone is sending sign-in requests in bulk.</p>`,
       }
     );
   } catch (error) {
@@ -136,7 +136,7 @@ export async function requestSignIn(email: string, req: RequestContext, signup?:
     const result = await hitRateLimit(key, limit, windowSeconds, now);
     if (result.allowed) continue;
     if (key === SIGNIN_EMAIL_DAY_KEY) {
-      void alertSigninEmailCap(result.count, now);
+      void alertSigninEmailCap(result.count, limit, now);
       throw new AuthError(VALIDATION_MESSAGES.SIGNIN_EMAILS_PAUSED, "rate_limited");
     }
     throw new AuthError(VALIDATION_MESSAGES.SIGNIN_RATE_LIMITED, "rate_limited");
