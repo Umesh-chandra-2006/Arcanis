@@ -4,7 +4,7 @@
 **Scope:** Read-only audit of the repo against Master Doc v7.0, Phase Plan v2.0, Phase 1 Build Plan v2.0, and handover.md.
 **Author:** Claude Code (audit session). Nothing was changed in code during this audit.
 
-> **Current status (2026-11-03):** Phase 1a is live at https://arcanis.world, at `e27d913`, production database at migration 0021, CI green. Waiting on the founder's checks, then the invited cohort (M8). `PROGRESS.md` holds the detail.
+> **Current status (2026-11-03):** Phase 1a is live at https://arcanis.world, at `e27d913`, production database at migration 0021, CI green. The founder has accepted the 18+ screen, and the legal email is not needed. The paste test and phone check are done. The check led to an onboarding fix (Master Doc v7.10), built but not deployed. After it is released and re-checked on a phone, the invited cohort is next (M8; invite text in `docs/cohort_invite.md`). `PROGRESS.md` holds the detail.
 
 > **This report is history (updated 2026-10-11).** It is the audit of 2026-10-09 and almost every finding below has since been fixed on branch `track-a` (Track A tasks A0 to A15 and A17). For the current state read `PROGRESS.md`; for the task checklist read `docs/tasks.md`; for the deploy steps read `docs/launch_checklist.md`.
 
