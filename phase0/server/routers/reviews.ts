@@ -10,6 +10,7 @@ import { trackEvent } from "../analytics";
 import { moderate, recordModerationEvent, type PolicyDecision } from "../moderation";
 import { semanticCheck } from "../semantic-check";
 import { addAbuseStrike } from "../abuse";
+import { limitAiCheck } from "../ai-check-limits";
 
 const LATEST_REVIEWS_MAX = 50;
 
@@ -99,6 +100,9 @@ export const reviewsRouter = router({
       throw new TRPCError({ code: "BAD_REQUEST", message: VALIDATION_MESSAGES.SPELL_NOT_FOUND });
     }
     if (ctx.user.bannedAt) throw new TRPCError({ code: "FORBIDDEN", message: VALIDATION_MESSAGES.ACCOUNT_RESTRICTED });
+
+    // Each review runs moderation (and Layer 2c when borderline) and costs no Spark, so it has its own limit.
+    await limitAiCheck("review", ctx.user.id);
 
     const comment = input.comment.trim();
     const check = await checkReview(ctx.user.id, comment, input.spellId);
