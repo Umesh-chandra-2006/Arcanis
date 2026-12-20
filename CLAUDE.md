@@ -12,7 +12,7 @@ Never use em dashes anywhere: code, comments, commit messages, docs, UI copy. Us
 
 Docs live in `docs/`. Precedence on conflict:
 
-1. `docs/Arcanis_Master_Documentation_v7.md` (the bible; every system, number, and locked decision; content is v7.9)
+1. `docs/Arcanis_Master_Documentation_v7.md` (the bible; every system, number, and locked decision; content is v7.10)
 2. `docs/Arcanis_Phase_1_Build_Plan_v2.md` (content is v2.9; Section 15 is the current build order)
 3. `docs/Arcanis_Phase_Plan_v2.md` (content is v2.5; Gate 1a definitions)
 4. `docs/handover.md` (decision history; its phase status may be stale, trust the repo)

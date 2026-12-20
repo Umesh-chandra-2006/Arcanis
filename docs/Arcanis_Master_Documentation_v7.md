@@ -1,12 +1,20 @@
 __ARCANIS__
 
 Game Design Document, Master Reference
-*Complete Vision Blueprint | Version 7.9*
+*Complete Vision Blueprint | Version 7.10*
 
 Author: Umesh Chandra Tirumani
 Status: Architecture Complete | Phase 1 in progress | **Commercial Product**
 
-*Formerly "Magic Spar." Renamed to Arcanis. Version 7.9 supersedes all prior versions, including v7.8, v7.7, v7.6, v7.5, v7.4, v7.3, v7.2, v7.1, v7.0 and v6.0. This is the authoritative reference document ("the bible") for the project. The file name keeps "v7" so links stay stable.*
+*Formerly "Magic Spar." Renamed to Arcanis. Version 7.10 supersedes all prior versions, including v7.9, v7.8, v7.7, v7.6, v7.5, v7.4, v7.3, v7.2, v7.1, v7.0 and v6.0. This is the authoritative reference document ("the bible") for the project. The file name keeps "v7" so links stay stable.*
+
+---
+
+## VERSION 7.10, WHAT CHANGED FROM v7.9 (2026-11-03)
+
+Founder decision from the real phone check.
+
+- **A new player is asked once, in one dialog (Section 18.2; changes when the v7.8 welcome can appear).** Nothing is asked between the emailed code and the first spell, as in v7.8. The welcome dialog now also opens the first time the player presses a share button on the card, not only when they move on from it, and there the mage name is required because a share needs one. Once the dialog is complete the share is one more tap away. If the player has already chosen a name or set a password, that field is not asked again. The name-only box remains for a player with no spell yet who writes a review, and for an older account that finished the welcome without a name.
 
 ---
 
@@ -1140,8 +1148,8 @@ The onboarding flow is rebuilt around one non-negotiable rule: **the funnel is n
 | 1. Magic-link signup | Email only. Confirm by link click or by typing the 6-digit code from the same email. | Email field, then code field. |
 | 2. First creation | First Spark grant already available. Minimal creation flow, no tour. A few example spell ideas can be clicked to fill the form (v7.6; fixed text, no AI call, no Spark). First 2 spells skip research (Section 6.3). | Lab flow, trimmed to the launch creation subset (see companion Phase 1 Build Plan). Spell stored locked if above requirements: "This spell awaits your growth." |
 | 3. Share prompt | Card revealed with a share action. | The card, share button, "Create another". |
-| 3b. Welcome (v7.5, moved here in v7.8) | Once the player has a spell and moves on from the card: one dialog that cannot be skipped. Choose a password (required unless already set in the profile), mage name and update emails (optional). | Password field, name field, updates checkbox. |
-| 4. Name your mage | Single text input, asked the first time the name is needed (first share or first battle). | Name field only. |
+| 3b. Welcome (v7.5, moved here in v7.8, v7.10) | Once the player has a spell and either moves on from the card or first presses a share button on it: one dialog that cannot be skipped. Choose a password (required unless already set in the profile), mage name (optional, but required when a share opened the dialog; not asked if already chosen) and update emails (optional). | Password field, name field, updates checkbox. |
+| 4. Name your mage | Single text input, for a name that is needed and was not given in the welcome (a review by a player with no spell yet, a share by an older account, first battle). | Name field only. |
 | 5. Avatar selection | Asked the first time the player enters battle. | HP, MP, affinity bonus. Will is never shown here (v7.2, resolved in favor of Section 2.1; v7.0 listed it as a visible stat). |
 | 6. First guided battle | System battle (rule-based) on Neutral Grounds, using a small starter deck plus the player's own spells. | HP/MP bars, spell grid, timer. No XP bars, no Will, no proficiency. |
 | 7. Home screen unlock | All pages accessible | All pages available in the current phase. The Tower tooltip ("The Tower does not accept visitors without proven spells.") appears only once the Tower ships. |

@@ -35,6 +35,9 @@ interface AuthContextValue {
   /** The Lab sets this while a spell is forging or on show, so the welcome dialog (v7.8) waits until the player moves on. */
   holdWelcome: boolean;
   setHoldWelcome: (hold: boolean) => void;
+  /** Set when a share opened the welcome dialog (v7.10): the share to offer once it is complete. */
+  welcomeShare: (() => void) | null;
+  requestWelcome: (share: (() => void) | null) => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -46,6 +49,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const logoutMutation = trpc.auth.logout.useMutation();
   const [resetOffer, setResetOffer] = useState(false);
   const [holdWelcome, setHoldWelcome] = useState(false);
+  const [welcomeShare, setWelcomeShare] = useState<(() => void) | null>(null);
+  const requestWelcome = useCallback((share: (() => void) | null) => setWelcomeShare(() => share), []);
 
   const login = useCallback(
     (user: AuthUser, options?: { viaEmail?: boolean }) => {
@@ -60,14 +65,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const logout = useCallback(async () => {
     await logoutMutation.mutateAsync().catch(() => {});
     setResetOffer(false);
+    setWelcomeShare(null);
     utils.auth.me.setData(undefined, null);
     await utils.invalidate();
   }, [logoutMutation, utils]);
 
   const user = (me.data ?? null) as AuthUser | null;
   const value = useMemo(
-    () => ({ user, isAuthenticated: user !== null, isLoading: me.isLoading, login, logout, resetOffer, dismissResetOffer, holdWelcome, setHoldWelcome }),
-    [user, me.isLoading, login, logout, resetOffer, dismissResetOffer, holdWelcome]
+    () => ({ user, isAuthenticated: user !== null, isLoading: me.isLoading, login, logout, resetOffer, dismissResetOffer, holdWelcome, setHoldWelcome, welcomeShare, requestWelcome }),
+    [user, me.isLoading, login, logout, resetOffer, dismissResetOffer, holdWelcome, welcomeShare, requestWelcome]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
