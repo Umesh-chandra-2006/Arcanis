@@ -13,8 +13,14 @@ const CFG = {
   ...BATTLE_CONFIG,
   maxTurns: 40,
   willCost: { ...BATTLE_CONFIG.willCost, battleScale: 1 },
+  interruption: { ...BATTLE_CONFIG.interruption, thresholdScale: 1 },
+  trap: { ...BATTLE_CONFIG.trap, power: 1, shieldTurns: 0 },
   effects: {
     ...BATTLE_CONFIG.effects,
+    regenHp: 0.75,
+    regenMp: 0.75,
+    drainScale: 1,
+    hybridShare: 0.6,
     defense: [0.2, 0.5] as readonly [number, number],
     debuff: [0.15, 0.4] as readonly [number, number],
     buff: [0.15, 0.4] as readonly [number, number],
@@ -136,6 +142,21 @@ describe("turns, damage and the win check", () => {
     while (s.status === "active") s = pass(s);
     expect(s.turn).toBe(CFG.maxTurns);
     expect(s.winner).toBe("a");
+  });
+
+  it("ends as soon as neither side can cast again, but not while something is still working", () => {
+    let s = start([bolt], [bolt], { a: { mp: 15 }, b: { mp: 9 } });
+    s = cast(s, "bolt"); // 15 - 10 leaves 5, and the foe never had enough
+    expect(s).toMatchObject({ status: "finished", winner: "a" });
+    expect(s.log.at(-1)).toMatchObject({ type: "battle_end", reason: "exhausted" });
+
+    const slow = spell("slow", { castType: "Charged", interruptionThreshold: 99 });
+    s = start([slow], [bolt], { a: { mp: 15 }, b: { mp: 9 } });
+    s = cast(s, "slow");
+    expect(s.status).toBe("active");
+    s = pass(s); // the charge is released, and then nothing is left
+    expect(s.b.hp).toBeLessThan(100);
+    expect(s).toMatchObject({ status: "finished", winner: "a" });
   });
 });
 
@@ -373,6 +394,27 @@ describe("categories", () => {
 
   it("Physical strikes like an attack", () => {
     expect(cast(start([spell("fist", { category: "Physical" })], [bolt]), "fist").b.hp).toBe(70);
+  });
+});
+
+describe("battle-side tuning", () => {
+  it("scales a trap's effect, a slow spell's threshold and a Drain's return, and keeps a Defense trap's shield up", () => {
+    const tuned = { ...CFG, trap: { ...CFG.trap, power: 1.5, shieldTurns: 1 }, interruption: { ...CFG.interruption, thresholdScale: 2 }, effects: { ...CFG.effects, drainScale: 0.5 } };
+    const play = (s: BattleState, id: string, cfg = tuned) => engine.resolveTurn(s, { type: "cast", spellId: id, accuracy: 0.5 }, cfg);
+    const ward = spell("ward", { category: "Defense", castType: "Trap", damageMin: 40, damageMax: 40 });
+    const first = (cfg: typeof tuned) => play(play(start([ward], [bolt]), "ward", cfg), "bolt", cfg);
+    expect(first(CFG as typeof tuned).a.hp).toBe(85); // 30 * (1 - 0.5)
+    const s = first(tuned);
+    expect(s.a.hp).toBe(92); // 30 * (1 - 0.75), rounded
+    expect(s.a.effects.some((x) => x.kind === "shield")).toBe(true);
+
+    const slow = spell("slow", { castType: "Charged", interruptionThreshold: 20 });
+    const hitWhileCharging = (cfg: typeof tuned) => play(play(start([slow], [bolt]), "slow", cfg), "bolt", cfg).log.some((e) => e.type === "interrupted");
+    expect([hitWhileCharging(CFG as typeof tuned), hitWhileCharging(tuned)]).toEqual([true, false]);
+
+    const leech = spell("leech", { category: "Drain", drainRatio: 0.5 });
+    const after = (cfg: typeof tuned) => play(play(start([leech], [bolt], { first: "b" }), "bolt", cfg), "leech", cfg).a.hp;
+    expect([after(CFG as typeof tuned), after(tuned)]).toEqual([85, 78]);
   });
 });
 

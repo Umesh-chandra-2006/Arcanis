@@ -173,6 +173,11 @@ export function createBattle(
   return s;
 }
 
+/** Nothing left to cast and nothing still working. Mana does not return by itself, so two spent mages would only pass until the turn limit. */
+function spent(s: BattleState, c: Combatant, cfg: BattleConfig): boolean {
+  return !c.charging && !c.sustained && !c.summon && c.deck.every((x) => mpCostOf(s, x, cfg) > c.mp);
+}
+
 export function resolveTurn(state: BattleState, action: BattleAction, cfg: BattleConfig = BATTLE_CONFIG): BattleState {
   if (state.status !== "active") throw new BattleError("battle_finished");
   const s = structuredClone(state);
@@ -181,15 +186,16 @@ export function resolveTurn(state: BattleState, action: BattleAction, cfg: Battl
   e.act(side, action);
   if (!e.checkWin()) e.summonAct(side, action);
   if (e.checkWin()) return s;
-  if (s.turn >= cfg.maxTurns) {
+  const byHealthLeft = (reason: string) => {
     const share = (c: Combatant) => c.hp / c.maxHp;
-    e.finish(share(s.a) === share(s.b) ? "draw" : share(s.a) > share(s.b) ? "a" : "b", "turn_limit");
+    e.finish(share(s.a) === share(s.b) ? "draw" : share(s.a) > share(s.b) ? "a" : "b", reason);
     return s;
-  }
+  };
+  if (s.turn >= cfg.maxTurns) return byHealthLeft("turn_limit");
   s.turn += 1;
   s.active = otherSide(side);
   e.startTurn(s.active);
-  e.checkWin();
+  if (!e.checkWin() && spent(s, s.a, cfg) && spent(s, s.b, cfg)) return byHealthLeft("exhausted");
   return s;
 }
 
@@ -398,7 +404,7 @@ function engine(s: BattleState, cfg: BattleConfig) {
       const held = t[slot];
       if (!held) continue;
       const threshold = spellOf(to, held.spellId).interruptionThreshold;
-      if (threshold !== null && dealt > threshold) interrupt(to, slot);
+      if (threshold !== null && dealt > threshold * cfg.interruption.thresholdScale) interrupt(to, slot);
     }
     return dealt;
   }
@@ -420,8 +426,10 @@ function engine(s: BattleState, cfg: BattleConfig) {
     const E = cfg.effects;
     const mods = terrainMods(s, spell, cfg);
 
+    const ambush = o.fromTrap ? cfg.trap.power : 1;
+
     for (const [category, share] of components(spell, cfg)) {
-      const p = power * share;
+      const p = power * share * ambush;
       const t = strength(spell, power) * share;
       switch (category) {
         case "Attack":
@@ -436,7 +444,7 @@ function engine(s: BattleState, cfg: BattleConfig) {
             hurt(side, dealt * cfg.terrain.backfireShare, "backfire");
           }
           if (category === "Drain") {
-            const back = dealt * (spell.drainRatio ?? E.drainRatioDefault);
+            const back = dealt * (spell.drainRatio ?? E.drainRatioDefault) * E.drainScale;
             if (spell.restores === "mp") restoreMp(side, back, spell.id);
             else heal(side, back, spell.id);
           }
@@ -448,9 +456,9 @@ function engine(s: BattleState, cfg: BattleConfig) {
             side,
             {
               kind: "shield",
-              amount: lerp(E.defense, t) * bonus,
-              // A trap's shield covers the turn it fires on; a cast or sustained one covers the foe's next turn.
-              expiresAfterTurn: o.fromTrap ? s.turn : s.turn + 2 * E.shieldTurns - 1,
+              amount: lerp(E.defense, t) * bonus * ambush,
+              // A trap's shield covers the blow that sprang it and the foe's next turns; a cast or sustained one only their next turns.
+              expiresAfterTurn: o.fromTrap ? s.turn + 2 * cfg.trap.shieldTurns : s.turn + 2 * E.shieldTurns - 1,
               source: spell.id,
             },
             side
@@ -473,7 +481,7 @@ function engine(s: BattleState, cfg: BattleConfig) {
               foe,
               {
                 kind: kind === "accuracy" ? "blind" : "weaken",
-                amount: lerp(E.debuff, t),
+                amount: lerp(E.debuff, t) * ambush,
                 expiresAfterTurn: o.sustained ? s.turn + 1 : s.turn + 2 * E.debuffTurns - 1,
                 source: spell.id,
               },
@@ -491,7 +499,7 @@ function engine(s: BattleState, cfg: BattleConfig) {
             side,
             {
               kind: "empower",
-              amount: lerp(E.buff, t),
+              amount: lerp(E.buff, t) * ambush,
               expiresAfterTurn: s.turn + 2 * E.buffTurns,
               // A Buff trap amplifies the one cast that set it off.
               charges: o.fromTrap ? 1 : undefined,

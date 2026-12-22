@@ -3,6 +3,12 @@
 // category, cast type, element and terrain, how battles end, and the share of
 // turns each avatar spends in each Will band. No database, no provider calls.
 //
+// The figure to tune by is "Worth bringing": a deck of three damaging Basics
+// plus two of the kind under test, against five damaging Basics. 50% means the
+// kind is as good as one more attack. The win-rate tables count a spell only
+// for the side that cast it, which flatters attacks and punishes anything the
+// pilot saves for when it is losing.
+//
 //   pnpm harness:battles                 4000 battles
 //   pnpm harness:battles --battles 500   fewer
 //   pnpm harness:battles --write         also writes reports/battle-sim-<date>.md
@@ -77,11 +83,42 @@ const byTerrain = new Tally(); // win rate of the side that moved first
 const byAvatar = new Tally();
 const byStyle = new Tally();
 const dwell = new Map<AvatarKey, Record<WillBand, number>>();
-const ends = { defeat: 0, turn_limit: 0, draw: 0 };
+const ends = { defeat: 0, turn_limit: 0, exhausted: 0, draw: 0 };
 let turnsTotal = 0;
 let castsTotal = 0;
 let failedCasts = 0;
 let knockoffs = 0;
+
+/** Three damaging Basics plus two of one kind, against five damaging Basics: the share the first deck wins. */
+function worth(category: Category, castType: CastType, rounds: number): number {
+  const basic = (test: (s: BattleSpell) => boolean) => generated.filter(test);
+  const attacks = basic((s) => ["Attack", "Physical", "Drain"].includes(s.category) && ["Instant", "Charged", "Continuous"].includes(s.castType));
+  const tested = basic((s) => s.category === category && s.castType === castType);
+  const draw = (list: readonly BattleSpell[], n: number, taken: BattleSpell[] = []) => {
+    const out = [...taken];
+    while (out.length < taken.length + n) {
+      const s = pick(list);
+      if (!out.includes(s)) out.push(s);
+    }
+    return out;
+  };
+  let wins = 0;
+  let decided = 0;
+  for (let i = 0; i < rounds; i++) {
+    const x: Side = i % 2 ? "a" : "b";
+    const styles: Record<Side, Playstyle> = { a: style(), b: style() };
+    const side = (k: Side) => {
+      const avatar = AVATARS[pick(AVATAR_KEYS)];
+      return { name: k, hp: avatar.hp, mp: avatar.mp, willCapacity: avatar.will, deck: k === x ? draw(tested, 2, draw(attacks, 3)) : draw(attacks, DECK) };
+    };
+    let s = createBattle({ seed: Math.floor(rand() * 2 ** 31), terrain: pick(TERRAIN_KEYS), a: side("a"), b: side("b") });
+    while (s.status === "active") s = resolveTurn(s, chooseAction(s, styles[s.active], accuracy, rand));
+    if (s.winner === "draw") continue;
+    decided += 1;
+    if (s.winner === x) wins += 1;
+  }
+  return (100 * wins) / decided;
+}
 
 const style = (): Playstyle => ({ aggression: rand(), risk: rand(), discipline: rand() });
 // A deck nobody would bring cannot hurt anyone: every deck gets at least two damaging spells.
@@ -123,6 +160,7 @@ for (let n = 0; n < BATTLES; n++) {
   const end = s.log.at(-1)!;
   if (s.winner === "draw") ends.draw += 1;
   else if (end.reason === "turn_limit") ends.turn_limit += 1;
+  else if (end.reason === "exhausted") ends.exhausted += 1;
   else ends.defeat += 1;
   if (s.winner === "draw") continue;
   byTerrain.add(s.terrain.key, s.winner === first);
@@ -151,6 +189,22 @@ const dwellRows = AVATAR_KEYS.filter((k) => dwell.has(k)).map((k) => {
   return `| ${AVATARS[k].name} (${AVATARS[k].will}) | ${BANDS.map((b) => pct(d[b], total)).join(" | ")} |`;
 });
 
+const flag = (rate: number) => `${rate.toFixed(0)}%${rate < 40 || rate > 60 ? " (!)" : ""}`;
+const ROUNDS = Math.max(100, Math.round(BATTLES / 5));
+const columns = new Map<CastType, number[]>();
+const worthRows = CATEGORIES.map((category) => {
+  const cells = CAST_TYPES.map((castType) => {
+    if (category === "Summon" && castType !== "Continuous") return null;
+    const rate = worth(category, castType, ROUNDS);
+    columns.set(castType, [...(columns.get(castType) ?? []), rate]);
+    return rate;
+  });
+  const known = cells.filter((c): c is number => c !== null);
+  return `| ${category} | ${flag(known.reduce((x, y) => x + y, 0) / known.length)} | ${cells.map((c) => (c === null ? "" : flag(c))).join(" | ")} |`;
+});
+const mean = (list: number[]) => list.reduce((x, y) => x + y, 0) / list.length;
+worthRows.push(`| All | | ${CAST_TYPES.map((c) => flag(mean(columns.get(c)!))).join(" | ")} |`);
+
 const report = `# Battle simulation, ${new Date().toISOString().slice(0, 10)}
 
 ${BATTLES} piloted battles, decks of ${DECK} (at least two damaging spells) drawn from ${pool.length} spells (${platform.length} platform, ${generated.length} generated Basic), random terrain, avatar and playstyle. Engine config as committed (turn limit ${BATTLE_CONFIG.maxTurns}).
@@ -162,6 +216,7 @@ ${BATTLES} piloted battles, decks of ${DECK} (at least two damaging spells) draw
 | Average length | ${(turnsTotal / BATTLES).toFixed(1)} turns |
 | Ended by defeat | ${pct(ends.defeat, BATTLES)} |
 | Ended at the turn limit | ${pct(ends.turn_limit, BATTLES)} |
+| Ended with neither side able to cast | ${pct(ends.exhausted, BATTLES)} |
 | Draws | ${pct(ends.draw, BATTLES)} |
 | Casts that failed (Broken) | ${pct(failedCasts, castsTotal)} |
 | Casts knocked off (Failing) | ${pct(knockoffs, castsTotal)} |
@@ -171,6 +226,14 @@ ${BATTLES} piloted battles, decks of ${DECK} (at least two damaging spells) draw
 | Avatar (base Will) | ${BANDS.join(" | ")} |
 |---|---|---|---|---|---|
 ${dwellRows.join("\n")}
+
+## Worth bringing
+
+Win rate of three damaging Basics plus two of the kind, against five damaging Basics, ${ROUNDS} battles a cell. 50% means as good as one more attack; (!) is outside 40 to 60.
+
+| | All | ${CAST_TYPES.join(" | ")} |
+|---|---|${CAST_TYPES.map(() => "---").join("|")}|
+${worthRows.join("\n")}
 
 ## Win rates
 

@@ -36,32 +36,45 @@ export const BATTLE_CONFIG = {
     mpPerTurn: { Basic: 4, Advanced: 8, Mega: 15 } as Record<CapTier, number>,
   },
   interruption: {
+    /**
+     * Applied to every spell's interruption threshold in battle. Harness finding
+     * (2026-12-22): at 1, any Basic attack (25 to 40) breaks any Basic slow spell
+     * (threshold about 19), so Charged and Channeled spells hardly ever landed.
+     * Founder to confirm or change the doc's threshold ranges.
+     */
+    thresholdScale: 1.8,
     /** doc (Master Doc 5.2): Will penalty 5 to 15 by tier. */
     willPenalty: { Basic: 5, Advanced: 10, Mega: 15 } as Record<CapTier, number>,
     /** Channeled "small backlash HP loss", as a share of max HP. */
     channelBacklashHpShare: 0.05,
   },
   effects: {
-    /** Effect strength at the bottom and top of the tier's damage range. Raised after the first harness run: these categories lost far too often. */
-    defense: [0.3, 0.6] as readonly [number, number],
-    debuff: [0.2, 0.5] as readonly [number, number],
-    buff: [0.2, 0.5] as readonly [number, number],
+    /** Effect strength at the bottom and top of the tier's damage range. Set by the harness's "worth bringing" table (second pass, 2026-12-22). */
+    defense: [0.45, 0.75] as readonly [number, number],
+    debuff: [0.25, 0.55] as readonly [number, number],
+    buff: [0.5, 0.9] as readonly [number, number],
     /** Turns of the affected side that the effect covers. */
     shieldTurns: 2,
     debuffTurns: 3,
     buffTurns: 3,
     /** Stacked effects of one kind never exceed this. */
     stackCap: 0.8,
-    regenHp: 0.75,
-    regenMp: 0.75,
+    regenHp: 1.3,
+    regenMp: 1.3,
     /** Regen restores Will too. Never disclosed, never logged (Master Doc 2.1). */
     regenWill: 0.8,
     willDebuff: 0.5,
     drainRatioDefault: 0.3,
+    /** Applied to every Drain's return: a full attack that also heals was the strongest pick in the harness. */
+    drainScale: 0.6,
     /** Each half of a Hybrid works at this share of the spell's power. */
-    hybridShare: 0.6,
+    hybridShare: 0.48,
   },
   trap: {
+    /** A trap waits for its trigger and works once, so what it does is stronger than the same spell cast at will. */
+    power: 1.2,
+    /** Turns of the foe a Defense trap's shield still covers after the blow that sprang it. */
+    shieldTurns: 1,
     /** Hidden traps cost more Will and MP, never less effect (Master Doc 5.2). */
     hiddenCost: 1.25,
     /** Any Debuff cast dispels the opponent's set trap. */
@@ -113,7 +126,7 @@ export const BATTLE_CONFIG = {
   },
   /** Master Doc 11.8: a timed-out turn casts a random Instant at minimum damage. */
   timeoutAccuracy: 0,
-  /** Two exhausted mages would otherwise stall: at this turn the side with the larger share of HP left wins. */
+  /** At this turn, or as soon as neither side can cast again, the side with the larger share of HP left wins. */
   maxTurns: 40,
 };
 

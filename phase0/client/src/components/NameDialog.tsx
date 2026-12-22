@@ -34,7 +34,7 @@ export function NameDialog({ open, onOpenChange, onNamed }: { open: boolean; onO
           <DialogTitle className="font-serif">Name your mage</DialogTitle>
         </DialogHeader>
         <form onSubmit={save} className="space-y-3">
-          <p className="text-sm text-muted-foreground">This is the name others see on your spells and reviews.</p>
+          <p className="text-sm text-muted-foreground">This is the name others see on your spells and reviews, and in battle.</p>
           <Input autoFocus maxLength={24} placeholder="Ember of the Vale" value={name} onChange={(e) => setName(e.target.value)} />
           <Button type="submit" className="w-full" disabled={setNameMutation.isPending || name.trim().length < 3}>
             Save name

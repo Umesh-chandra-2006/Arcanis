@@ -2,9 +2,17 @@
 // Will is never shown, not even at avatar selection (decision F10). The Will
 // base of each avatar lives in server/battle/config.ts.
 
+import type { Tier } from "./taxonomy";
+
 export const BATTLE = {
   deckMin: 3,
   deckMax: 6,
+  /**
+   * Tiers a deck may hold. Master Doc 6.1 opens Advanced at Circle 4 and Mega at
+   * Circle 6, and Circles are not built yet, so everyone is at Basic. A Mega attack
+   * (141 to 200) would end a 100 health battle on its first turn.
+   */
+  deckTiers: ["Basic"] as readonly Tier[],
   /** Turn timer. On expiry the server casts a random Instant at minimum damage (Master Doc 11.8). */
   turnMs: 45_000,
   /** A further silence this long after the timer forfeits. */

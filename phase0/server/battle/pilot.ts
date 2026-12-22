@@ -94,19 +94,23 @@ function scoreSpell(s: BattleState, side: Side, spell: BattleSpell, mpCost: numb
   score *= terrainMods(s, spell, cfg).damage;
 
   // The pilot's own state.
-  if (has(DEFENSE)) score *= hpShare < 0.35 ? 2.2 : hpShare > 0.85 ? 0.15 : 1;
+  // Healing waits until there is something to heal. A shield is worth most before the blows land, and only once.
+  if (parts.includes("Regen")) score *= hpShare < 0.35 ? 2.2 : hpShare > 0.85 ? 0.15 : 1;
+  if (parts.includes("Defense")) score *= me.effects.some((e) => e.kind === "shield") ? 0.1 : hpShare < 0.5 ? 2 : 1.4;
   const band = willBand(me, cfg);
   if (parts.includes("Regen") && band !== "sharp" && band !== "steady") score *= 2.5;
   const after = (me.will - spell.willCostMax * cfg.willCost.battleScale) / Math.max(1, me.willCapacity);
   if (after < cfg.willBands.failing) score *= 0.1;
   else if (after < cfg.willBands.strained) score *= 0.5;
-  if (has(OFFENSE) && spell.castType === "Instant" && avg >= foe.hp) score *= 3;
+  if (has(OFFENSE) && spell.castType === "Instant" && avg >= foe.hp) score *= 6;
   if (parts.includes("Buff") && me.effects.some((e) => e.kind === "empower")) score *= 0.2;
+  if (parts.includes("Debuff") && foe.effects.some((e) => e.kind === "weaken" || e.kind === "blind")) score *= 0.2;
+  if (parts.includes("Environmental") && s.terrain.shift?.element === spell.element) score *= 0.1;
   if (parts.includes("Environmental") && !me.deck.some((d) => d.id !== spell.id && d.element === spell.element)) score *= 0.4;
 
   // Counter-play.
   if (spell.interruptionThreshold !== null) {
-    const threat = foe.deck.some((d) => d.castType === "Instant" && d.mpCost <= foe.mp && d.damageMax > spell.interruptionThreshold!);
+    const threat = foe.deck.some((d) => d.castType === "Instant" && d.mpCost <= foe.mp && d.damageMax > spell.interruptionThreshold! * cfg.interruption.thresholdScale);
     if (threat) score *= 0.5;
   }
   const foeTrap = foe.trap ? foe.deck.find((d) => d.id === foe.trap!.spellId) : null;
@@ -115,7 +119,7 @@ function scoreSpell(s: BattleState, side: Side, spell: BattleSpell, mpCost: numb
   if (parts.includes("Debuff") && seesTrap) score *= 2;
   if (foe.charging && has(OFFENSE) && spell.castType === "Instant") {
     const threshold = foe.deck.find((d) => d.id === foe.charging!.spellId)?.interruptionThreshold;
-    if (threshold != null && spell.damageMax > threshold) score *= 1.8;
+    if (threshold != null && spell.damageMax > threshold * cfg.interruption.thresholdScale) score *= 1.8;
   }
   return Math.max(0, score);
 }

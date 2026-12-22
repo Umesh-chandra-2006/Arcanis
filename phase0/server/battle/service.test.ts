@@ -25,6 +25,7 @@ import {
   recentBattles,
   saveDeck,
   startBattle,
+  startGuidedBattle,
   submitCast,
   type BattleScreen,
   type BattleSession,
@@ -32,8 +33,8 @@ import {
 
 const userIds: number[] = [];
 
-async function user() {
-  const u = await createTestUser();
+async function user(nameChosen = true) {
+  const u = await createTestUser({ nameChosen });
   userIds.push(u.id);
   return u;
 }
@@ -225,6 +226,44 @@ describeDb("battles", () => {
     expect(await listNotifications(me.id)).toEqual([]);
     // Another player's battle is not readable.
     await expect(getBattle(rival.id, s.id)).rejects.toThrow(/does not exist/);
+  });
+
+  it("does not show other players a name the player never chose", async () => {
+    const me = await user(false);
+    const foe = await user(false);
+    await deckFor(me.id, { damageMin: 40 });
+    await deckFor(foe.id);
+    let s = await startBattle(me.id, { mode: "brawl", rematchUserId: foe.id });
+    expect(JSON.stringify(s)).not.toContain(foe.username);
+    s = await playOut(me.id, s, s.serverNow);
+    if (s.result === "won") expect((await listNotifications(foe.id))[0].payload.byName).toBe("A nameless mage");
+  });
+
+  it("keeps spells of a tier the player has not reached out of the deck", async () => {
+    const u = await user();
+    const ids = [await addSpell(u.id), await addSpell(u.id), await addSpell(u.id, { tier: "Mega", damageMin: 141, damageMax: 200 })];
+    await expect(saveDeck(u.id, { spellIds: ids, avatar: "ashen" })).rejects.toThrow(/cannot go in your deck/);
+  });
+
+  it("gives a new player a first battle: a starter deck with their own spells in it, neutral ground, a weakened construct", async () => {
+    const db = (await getDb())!;
+    const keeper = await user();
+    const starters = ["Ember Lance", "Ice Shard", "Gale Slash", "Stone Fist", "Radiant Strike"];
+    const have = await db.select({ name: p0Spells.name }).from(p0Spells).where(and(eq(p0Spells.isPlatformSpell, true), inArray(p0Spells.name, starters)));
+    for (const name of starters) if (!have.some((h) => h.name === name)) await addSpell(keeper.id, { name, isPlatformSpell: true });
+    const u = await user();
+    const own = await addSpell(u.id);
+    await addSpell(u.id, { researchReadyAt: new Date(Date.now() + 3_600_000) });
+
+    const s = await startGuidedBattle(u.id, "tidecaller");
+    expect(s).toMatchObject({ guided: true, mode: "training", opponent: { type: "system_bot" }, view: { terrain: { key: "neutral_grounds" }, self: { maxHp: 95 }, opponent: { maxHp: 70 } } });
+    const deck = (await getDeck(u.id))!;
+    expect(deck.avatar).toBe("tidecaller");
+    expect(deck.spellIds).toHaveLength(5);
+    expect(deck.spellIds[0]).toBe(own);
+    // A second tap opens the same battle and leaves the deck alone.
+    expect((await startGuidedBattle(u.id, "ashen")).id).toBe(s.id);
+    expect(await getDeck(u.id)).toEqual(deck);
   });
 
   it("opens one battle when start is tapped twice at once", async () => {

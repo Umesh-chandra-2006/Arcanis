@@ -18,6 +18,7 @@ import {
   recentBattles,
   saveDeck,
   startBattle,
+  startGuidedBattle,
   submitCast,
 } from "../battle/service";
 
@@ -59,6 +60,9 @@ export const battlesRouter = router({
   start: protectedProcedure
     .input(z.object({ mode: z.enum(["brawl", "training"]), rematchUserId: z.number().int().positive().optional() }))
     .mutation(({ ctx, input }) => rules(() => startBattle(ctx.user.id, input))),
+
+  /** The first battle: builds a starter deck when the player has none. */
+  startGuided: protectedProcedure.input(z.object({ avatar: z.enum(AVATAR_CHOICE_KEYS) })).mutation(({ ctx, input }) => rules(() => startGuidedBattle(ctx.user.id, input.avatar))),
 
   beginCast: protectedProcedure
     .input(

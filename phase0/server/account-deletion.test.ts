@@ -168,7 +168,7 @@ describeDb("deleteAccount", () => {
 
   it("removes the player's battle data and their name from battles others fought", async () => {
     const db = (await getDb())!;
-    const player = await createTestUser();
+    const player = await createTestUser({ nameChosen: true });
     const other = await createTestUser();
     const deck = async (userId: number) => {
       const spellIds = [await addSpell(userId), await addSpell(userId), await addSpell(userId)];

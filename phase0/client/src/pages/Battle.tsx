@@ -10,6 +10,7 @@ import { Page } from "@/components/layout/page";
 import { Panel } from "@/components/game/panel";
 import { ElementIcon } from "@/components/game/element-icon";
 import { Minigame, type MinigameEvent } from "@/components/battle/Minigame";
+import { useNameGate } from "@/components/NameDialog";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
@@ -22,6 +23,21 @@ type Directive = "attack" | "defend" | "support";
 
 const STRAIN_LABEL = { light: "Light", moderate: "Moderate", heavy: "Heavy" } as const;
 const RESULT_COPY = { won: ["Victory", "Your foe's deck lies broken."], lost: ["Defeat", "The field is theirs, this time."], draw: ["Stalemate", "Neither mage could finish it."] } as const;
+
+const ENDING_COPY = {
+  exhausted: "Neither mage had mana left to cast, so the one with more health took the field.",
+  turn_limit: "The bout ran its full length, so the one with more health took the field.",
+} as const;
+
+/** One tip at a time in the first battle. Will is never mentioned (Master Doc 2.1): nothing here may hint at it. */
+function tipFor(screen: Screen, casts: number, outOfMana: boolean): string {
+  if (outOfMana) return "You have no mana left for another spell. Hold your turn, and what you have already cast keeps working.";
+  if (screen.view.opponent.summon) return "Your opponent has a summon. You can aim at it, or go straight for the mage.";
+  if (casts === 0) return "Pick a spell. A short trial of hand and eye follows, and the better you do, the harder it lands.";
+  if (casts === 1) return "Every spell costs mana, and mana does not return by itself. Look at the cost on each card before you choose.";
+  if (casts === 2) return "The ground matters: elsewhere it strengthens some elements and weakens others. Here it favours no one.";
+  return "Bring their health to nothing before they do the same to you. You have 45 seconds for each turn.";
+}
 
 function Bar({ label, value, max, tone }: { label: string; value: number; max: number; tone: "hp" | "mp" }) {
   return (
@@ -224,6 +240,8 @@ function Fight({ screen, onScreen, onLeave }: { screen: Screen; onScreen: (s: Sc
     else cast(spellId, offered[0]);
   };
   const pending = screen.minigame;
+  const casts = view.events.filter((e) => e.type === "cast" && e.side === view.you).length;
+  const outOfMana = view.yourTurn && view.self.castable.length === 0;
   const pendingSpell = useRef<string>("");
   const result = screen.result ? RESULT_COPY[screen.result] : null;
 
@@ -249,6 +267,12 @@ function Fight({ screen, onScreen, onLeave }: { screen: Screen; onScreen: (s: Sc
     >
       {pending && <Minigame key={pending.deadline} layout={pending.layout} spellName={pendingSpell.current} onDone={(events: MinigameEvent[]) => submitCast.mutate({ battleId: screen.id, events })} />}
 
+      {screen.guided && !result && (
+        <Panel title="Your first battle">
+          <p className="text-sm">{tipFor(screen, casts, outOfMana)}</p>
+        </Panel>
+      )}
+
       <div className="grid gap-5 md:grid-cols-2">
         <Mage title="You" c={view.self} spellName={spellName} mine />
         <Mage title={screen.opponent.type === "system_bot" ? "Training opponent" : "Opponent"} c={view.opponent} spellName={() => null} mine={false} />
@@ -263,6 +287,8 @@ function Fight({ screen, onScreen, onLeave }: { screen: Screen; onScreen: (s: Sc
           <div className="flex flex-col items-center gap-2 py-6 text-center">
             <h2 className="font-serif text-3xl font-semibold">{result[0]}</h2>
             <p className="text-sm text-muted-foreground">{result[1]}</p>
+            {(screen.ending === "exhausted" || screen.ending === "turn_limit") && <p className="text-sm text-muted-foreground">{ENDING_COPY[screen.ending]}</p>}
+            {screen.guided && <p className="text-sm text-muted-foreground">That is a battle. Your deck is saved: change it as you like, then face another mage's.</p>}
             <Button className="mt-3" onClick={onLeave}>
               <Swords /> Back to the lists
             </Button>
@@ -321,6 +347,8 @@ function Fight({ screen, onScreen, onLeave }: { screen: Screen; onScreen: (s: Sc
               </div>
             )}
 
+            {outOfMana && !screen.guided && <p className="text-sm text-muted-foreground">You have no mana left for another spell. Hold your turn.</p>}
+
             <div className="flex flex-wrap items-center gap-2">
               {view.opponent.summon && (
                 <Button size="sm" variant="outline" onClick={() => setTarget(target === "mage" ? "summon" : "mage")}>
@@ -337,7 +365,7 @@ function Fight({ screen, onScreen, onLeave }: { screen: Screen; onScreen: (s: Sc
                   <Shield /> {skill.name}
                 </Button>
               ))}
-              <Button size="sm" variant="ghost" className="ml-auto" disabled={!view.yourTurn || busy || !!pending} onClick={() => pass.mutate({ battleId: screen.id, summonSkill, release: release || undefined })}>
+              <Button size="sm" variant={outOfMana ? "default" : "ghost"} className="ml-auto" disabled={!view.yourTurn || busy || !!pending} onClick={() => pass.mutate({ battleId: screen.id, summonSkill, release: release || undefined })}>
                 Hold this turn
               </Button>
             </div>
@@ -377,6 +405,16 @@ function Lobby({ onScreen }: { onScreen: (s: Screen) => void }) {
     onError: fail,
   });
   const start = trpc.battles.start.useMutation({ onSuccess: onScreen, onError: fail });
+  const startGuided = trpc.battles.startGuided.useMutation({
+    onSuccess: (s) => {
+      void utils.battles.deck.invalidate();
+      onScreen(s);
+    },
+    onError: fail,
+  });
+  // Opponents see the player's name, so it is asked for before the first deck is stored.
+  const { gate, dialog } = useNameGate();
+  const firstTime = deck.data === null && recent.data?.length === 0;
   const markRead = trpc.battles.markInboxRead.useMutation({ onSuccess: () => utils.battles.inbox.invalidate() });
 
   const [picked, setPicked] = useState<string[]>([]);
@@ -389,7 +427,7 @@ function Lobby({ onScreen }: { onScreen: (s: Screen) => void }) {
   }, [deck.data]);
 
   // A spell still in research has not been granted, so it cannot be fielded.
-  const spells = useMemo(() => [...(mine.data ?? []).filter((s) => !s.researching), ...(base.data ?? [])], [mine.data, base.data]);
+  const spells = useMemo(() => [...(mine.data ?? []).filter((s) => !s.researching), ...(base.data ?? [])].filter((s) => (BATTLE.deckTiers as readonly string[]).includes(s.tier)), [mine.data, base.data]);
   const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : p.length < BATTLE.deckMax ? [...p, id] : p));
   const saved = !!deck.data && deck.data.avatar === avatar && deck.data.spellIds.length === picked.length && deck.data.spellIds.every((id) => picked.includes(id));
   const ready = !!deck.data && saved;
@@ -397,6 +435,18 @@ function Lobby({ onScreen }: { onScreen: (s: Screen) => void }) {
 
   return (
     <Page title="Battle" subtitle="Field a deck of your spells against another mage's. They need not be awake for it.">
+      {dialog}
+      {firstTime && (
+        <Panel title="Your first battle" gold>
+          <div className="flex flex-col items-start gap-3">
+            <p className="text-sm text-muted-foreground">Learn the field against a practice construct. Choose your mage below, and we will build you a first deck from your own spells and a few of the old ones.</p>
+            <Button disabled={startGuided.isPending} onClick={() => gate(() => startGuided.mutate({ avatar }))}>
+              <Swords /> Fight your first battle
+            </Button>
+          </div>
+        </Panel>
+      )}
+
       {unread.length > 0 && (
         <Panel title="Word from the field" gold action={<Button size="sm" variant="ghost" onClick={() => markRead.mutate()}>Dismiss</Button>}>
           <ul className="flex flex-col gap-2">
@@ -461,7 +511,7 @@ function Lobby({ onScreen }: { onScreen: (s: Screen) => void }) {
               })}
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <Button disabled={saved || picked.length < BATTLE.deckMin || save.isPending} onClick={() => save.mutate({ spellIds: picked, avatar })}>
+              <Button disabled={saved || picked.length < BATTLE.deckMin || save.isPending} onClick={() => gate(() => save.mutate({ spellIds: picked, avatar }))}>
                 {saved ? "Deck saved" : "Save deck"}
               </Button>
               <span className="text-xs text-muted-foreground">

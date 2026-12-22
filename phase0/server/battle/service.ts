@@ -56,6 +56,8 @@ const FRESH_OPPONENT_SAMPLE = 10;
 export const TRAINING_OPPONENT = "Training Construct";
 /** Stands in for the name of an opponent whose account has been deleted. */
 export const DEPARTED_OPPONENT = "A departed mage";
+/** An account that has not chosen a name still carries one made from its email address: no other player may see it. */
+const publicName = (user: { username: string; nameChosen: boolean } | undefined) => (user?.nameChosen ? user.username : "A nameless mage");
 
 interface CastChoice {
   spellId: string;
@@ -83,6 +85,8 @@ export interface BattleSession {
   turnDeadline: number;
   casts: CastRecord[];
   opponentName: string;
+  /** The first battle, with tips on the page. */
+  guided?: boolean;
 }
 
 export interface BattleScreen {
@@ -105,6 +109,9 @@ export interface BattleScreen {
   turnDeadline: number | null;
   serverNow: number;
   result: "won" | "lost" | "draw" | null;
+  /** How it ended, when it was not a mage falling. */
+  ending: "turn_limit" | "exhausted" | "forfeit" | null;
+  guided: boolean;
 }
 
 const randomSeed = () => crypto.randomInt(1, 2 ** 31 - 1);
@@ -144,12 +151,12 @@ export async function getDeck(userId: number): Promise<DeckView | null> {
   return row ? { spellIds: row.spellIds, avatar: row.avatar as AvatarChoice } : null;
 }
 
-/** Own spells and platform spells, granted (research done) and not taken down. */
+/** Own spells and platform spells of an open tier, granted (research done) and not taken down. */
 async function loadDeckSpells(userId: number, spellIds: string[]): Promise<BattleSpell[]> {
   const rows = await requireDb().select().from(p0Spells).where(inArray(p0Spells.id, spellIds));
   const now = Date.now();
   const usable = rows.filter(
-    (r) => (r.ownerId === userId || r.isPlatformSpell) && r.removedAt === null && r.researchReadyAt.getTime() <= now && (r.isPublic || r.ownerId === userId)
+    (r) => BATTLE.deckTiers.includes(r.tier) && (r.ownerId === userId || r.isPlatformSpell) && r.removedAt === null && r.researchReadyAt.getTime() <= now && (r.isPublic || r.ownerId === userId)
   );
   const byId = new Map(usable.map((r) => [r.id, r]));
   return spellIds.flatMap((id) => (byId.has(id) ? [toBattleSpell(byId.get(id)!)] : []));
@@ -258,7 +265,7 @@ async function trainingOpponent(seed: number): Promise<Opponent> {
 
 /** Null when the stored profile may no longer be fought: its owner is banned or gone, or too few of its spells are left. */
 async function profileOpponent(snapshot: typeof p0ProfileSnapshots.$inferSelect): Promise<Opponent | null> {
-  const [owner] = await requireDb().select({ username: p0Users.username, bannedAt: p0Users.bannedAt }).from(p0Users).where(eq(p0Users.id, snapshot.userId)).limit(1);
+  const [owner] = await requireDb().select({ username: p0Users.username, nameChosen: p0Users.nameChosen, bannedAt: p0Users.bannedAt }).from(p0Users).where(eq(p0Users.id, snapshot.userId)).limit(1);
   if (!owner || owner.bannedAt) return null;
   // The snapshot keeps its own copy of each spell, so one taken down by moderation since then has to be dropped here.
   const stored = snapshot.deck as BattleSpell[];
@@ -271,7 +278,7 @@ async function profileOpponent(snapshot: typeof p0ProfileSnapshots.$inferSelect)
   if (deck.length < BATTLE.deckMin) return null;
   return {
     type: "profile",
-    name: owner.username,
+    name: publicName(owner),
     userId: snapshot.userId,
     snapshotId: snapshot.id,
     deck,
@@ -376,6 +383,8 @@ function screenOf(row: Phase0Battle, session: BattleSession, now: number): Battl
     turnDeadline: active && s.active === "a" ? session.turnDeadline : null,
     serverNow: now,
     result: s.winner === null ? null : s.winner === "a" ? "won" : s.winner === "b" ? "lost" : "draw",
+    ending: (["turn_limit", "exhausted", "forfeit"] as const).find((r) => !active && s.log.at(-1)?.reason === r) ?? null,
+    guided: !!session.guided,
   };
 }
 
@@ -388,14 +397,14 @@ async function loadBattle(userId: number, battleId: string): Promise<{ row: Phas
 async function afterFinish(row: Phase0Battle, session: BattleSession) {
   const db = requireDb();
   const humanWon = session.state.winner === "a";
-  const [human] = await db.select({ username: p0Users.username }).from(p0Users).where(eq(p0Users.id, row.humanId)).limit(1);
+  const [human] = await db.select({ username: p0Users.username, nameChosen: p0Users.nameChosen }).from(p0Users).where(eq(p0Users.id, row.humanId)).limit(1);
   // Re-engagement (Master Doc 11.3): the owner of a defeated profile hears about it.
   if (humanWon && row.opponentType === "profile" && row.opponentUserId !== null) {
     await db.insert(p0Notifications).values({
       id: nanoid(36),
       userId: row.opponentUserId,
       kind: "profile_defeated",
-      payload: { battleId: row.id, byUserId: row.humanId, byName: human?.username ?? "A mage" },
+      payload: { battleId: row.id, byUserId: row.humanId, byName: publicName(human) },
     });
   }
   // The player's own stored profile learns from the battle just played.
@@ -487,7 +496,7 @@ export async function getBattle(userId: number, battleId: string, now = Date.now
 
 export async function startBattle(
   userId: number,
-  input: { mode: "brawl" | "training"; rematchUserId?: number; terrain?: TerrainKey; seed?: number },
+  input: { mode: "brawl" | "training"; rematchUserId?: number; terrain?: TerrainKey; seed?: number; guided?: boolean },
   now = Date.now()
 ): Promise<BattleScreen> {
   const running = await currentBattle(userId, now);
@@ -521,6 +530,7 @@ export async function startBattle(
     opponent = await findProfile(userId, strengthBand(deck), seed);
   }
   opponent ??= await trainingOpponent(seed);
+  const foeHealth = input.guided ? GUIDED_FOE_HEALTH : 1;
 
   const mine = AVATARS[deckRow.avatar];
   const theirs = AVATARS[opponent.avatar] ?? AVATARS.ashen;
@@ -529,13 +539,14 @@ export async function startBattle(
       seed,
       terrain: input.terrain,
       a: { name: me?.username ?? "You", hp: mine.hp, mp: mine.mp, willCapacity: mine.will, deck },
-      b: { name: opponent.name, hp: theirs.hp, mp: theirs.mp, willCapacity: theirs.will, deck: opponent.deck },
+      b: { name: opponent.name, hp: Math.round(theirs.hp * foeHealth), mp: theirs.mp, willCapacity: theirs.will, deck: opponent.deck },
     }),
     pilot: { rng: (seed ^ 0x9e3779b9) >>> 0, style: opponent.style, samples: opponent.samples, medians: await populationMedians(now) },
     pending: null,
     turnDeadline: now + BATTLE.turnMs,
     casts: [],
     opponentName: opponent.name,
+    guided: input.guided,
   };
   runPilot(session);
 
@@ -573,6 +584,31 @@ export async function startBattle(
   await trackEvent({ eventType: "battle_started", userId, metadata: { battle_id: id, mode, opponent_type: opponent.type, terrain: session.state.terrain.key, rematch: input.rematchUserId !== undefined } });
   const [row] = await db.select().from(p0Battles).where(eq(p0Battles.id, id)).limit(1);
   return screenOf(row, session, now);
+}
+
+/** The first battle's construct starts below full health, in plain sight, so a new player gets to win one. */
+const GUIDED_FOE_HEALTH = 0.7;
+/** Five elements, five different minigames, for a player with few or no spells yet. */
+const STARTER_SPELLS = ["Ember Lance", "Ice Shard", "Gale Slash", "Stone Fist", "Radiant Strike"];
+
+/**
+ * The first battle (Master Doc 18.2, step 6): the Neutral Grounds against the
+ * training construct, with a starter deck of the player's newest spells filled
+ * up with base spells. The deck is saved, so it is theirs to change afterwards.
+ */
+export async function startGuidedBattle(userId: number, avatar: AvatarChoice, now = Date.now()): Promise<BattleScreen> {
+  if (!(await getDeck(userId))) {
+    const db = requireDb();
+    const own = await db.select({ id: p0Spells.id }).from(p0Spells).where(eq(p0Spells.ownerId, userId)).orderBy(desc(p0Spells.createdAt)).limit(20);
+    const base = await db.select({ id: p0Spells.id, name: p0Spells.name }).from(p0Spells).where(and(eq(p0Spells.isPlatformSpell, true), inArray(p0Spells.name, STARTER_SPELLS)));
+    base.sort((x, y) => STARTER_SPELLS.indexOf(x.name) - STARTER_SPELLS.indexOf(y.name));
+    const usable = async (ids: string[]) => (ids.length ? (await loadDeckSpells(userId, ids)).map((s) => s.id) : []);
+    // Two starters always come along: a deck of only, say, wards could not win.
+    const mine = (await usable(own.map((s) => s.id))).slice(0, STARTER_SPELLS.length - 2);
+    const starters = (await usable(base.map((s) => s.id))).slice(0, STARTER_SPELLS.length - mine.length);
+    await saveDeck(userId, { spellIds: [...mine, ...starters], avatar });
+  }
+  return startBattle(userId, { mode: "training", terrain: "neutral_grounds", guided: true }, now);
 }
 
 /**
