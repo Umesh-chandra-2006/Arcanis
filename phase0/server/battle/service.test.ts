@@ -5,7 +5,7 @@ import { nanoid } from "nanoid";
 import { and, eq, inArray } from "drizzle-orm";
 import { getDb } from "../db";
 import { appRouter } from "../routers";
-import { p0AnalyticsEvents, p0Battles, p0Decks, p0MinigameResults, p0Notifications, p0ProfileSnapshots, p0Spells } from "../../drizzle/schema";
+import { p0AnalyticsEvents, p0Battles, p0Decks, p0MinigameResults, p0Notifications, p0ProfileSnapshots, p0Spells, p0Users } from "../../drizzle/schema";
 import { BATTLE } from "../../shared/battle";
 import { describeDb } from "../test/db";
 import { createTestUser } from "../test/factories";
@@ -225,6 +225,47 @@ describeDb("battles", () => {
     expect(await listNotifications(me.id)).toEqual([]);
     // Another player's battle is not readable.
     await expect(getBattle(rival.id, s.id)).rejects.toThrow(/does not exist/);
+  });
+
+  it("opens one battle when start is tapped twice at once", async () => {
+    const u = await user();
+    await deckFor(u.id);
+    const screens = await Promise.all([1, 2, 3, 4].map(() => startBattle(u.id, { mode: "training" })));
+    expect(new Set(screens.map((s) => s.id)).size).toBe(1);
+    expect(await (await getDb())!.select().from(p0Battles).where(eq(p0Battles.humanId, u.id))).toHaveLength(1);
+  });
+
+  it("two reads that settle the same expired timer both get the battle", async () => {
+    const u = await user();
+    await deckFor(u.id);
+    const s = await startBattle(u.id, { mode: "training" });
+    const later = s.serverNow + BATTLE.turnMs + 1000;
+    const [a, b] = await Promise.all([getBattle(u.id, s.id, later), getBattle(u.id, s.id, later)]);
+    expect(a.view.turn).toBe(b.view.turn);
+    expect((await rowOf(s.id)).version).toBe(1);
+  });
+
+  it("never fields a banned mage, and leaves out spells taken down since the deck was saved", async () => {
+    const db = (await getDb())!;
+    const me = await user();
+    await deckFor(me.id);
+    const foe = await user();
+    const spells = [...(await deckFor(foe.id)), await addSpell(foe.id)];
+    await saveDeck(foe.id, { spellIds: spells, avatar: "ashen" });
+    const rematch = async () => {
+      const s = await startBattle(me.id, { mode: "brawl", rematchUserId: foe.id });
+      const deck = ((await rowOf(s.id)).session as BattleSession).state.b.deck.map((x) => x.id);
+      await forfeitBattle(me.id, s.id);
+      return deck;
+    };
+
+    await db.update(p0Spells).set({ removedAt: new Date() }).where(eq(p0Spells.id, spells[0]));
+    expect(await rematch()).toEqual(spells.slice(1));
+    await db.update(p0Spells).set({ removedAt: new Date() }).where(eq(p0Spells.id, spells[1]));
+    await expect(rematch()).rejects.toThrow(/no deck to fight/);
+    await db.update(p0Spells).set({ removedAt: null }).where(inArray(p0Spells.id, spells));
+    await db.update(p0Users).set({ bannedAt: new Date() }).where(eq(p0Users.id, foe.id));
+    await expect(rematch()).rejects.toThrow(/no deck to fight/);
   });
 
   it("enforces the turn timer, the auto-resolve window and the forfeit window", async () => {

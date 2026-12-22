@@ -18,7 +18,7 @@ interface PublicCombatant {
   sustainedSpellId: string | null;
   /** For the opponent: true only when a visible trap is set. Never says which spell. */
   trapSet: boolean;
-  summon: { name: string; hp: number; maxHp: number; unstable: boolean } | null;
+  summon: { spellId: string; name: string; hp: number; maxHp: number; unstable: boolean } | null;
   effects: Array<{ kind: string; spellId: string }>;
 }
 
@@ -45,7 +45,7 @@ function publicCombatant(c: Combatant, trapSet: boolean): PublicCombatant {
     sustainedSpellId: c.sustained?.spellId ?? null,
     trapSet,
     summon: c.summon
-      ? { name: c.summon.profile.name, hp: Math.max(0, c.summon.hp), maxHp: c.summon.profile.hp, unstable: c.summon.unstable }
+      ? { spellId: c.summon.spellId, name: c.summon.profile.name, hp: Math.max(0, c.summon.hp), maxHp: c.summon.profile.hp, unstable: c.summon.unstable }
       : null,
     effects: c.effects.map((x) => ({ kind: x.kind, spellId: x.source })),
   };

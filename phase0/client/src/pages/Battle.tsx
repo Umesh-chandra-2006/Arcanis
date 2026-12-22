@@ -140,7 +140,12 @@ function describe(e: BattleEvent, you: string, foe: string, mine: boolean): stri
 
 function Fight({ screen, onScreen, onLeave }: { screen: Screen; onScreen: (s: Screen) => void; onLeave: () => void }) {
   const utils = trpc.useUtils();
-  const fail = (e: { message: string }) => toast.error(e.message);
+  // A refused action often means this screen is behind the server (another tab, a timer that ran out): show the real state.
+  const refresh = () => utils.battles.get.fetch({ battleId: screen.id }).then(onScreen).catch(() => {});
+  const fail = (e: { message: string }) => {
+    toast.error(e.message);
+    void refresh();
+  };
   const beginCast = trpc.battles.beginCast.useMutation({ onSuccess: onScreen, onError: fail });
   const submitCast = trpc.battles.submitCast.useMutation({ onSuccess: onScreen, onError: fail });
   const pass = trpc.battles.pass.useMutation({ onSuccess: onScreen, onError: fail });
@@ -156,7 +161,8 @@ function Fight({ screen, onScreen, onLeave }: { screen: Screen; onScreen: (s: Sc
   const spellName = (id: string | null) => (id ? names.get(id) ?? null : null);
   const castable = new Map(view.self.castable.map((c) => [c.spellId, c.mpCost]));
   // A controlled summon takes one command a turn; with none it idles.
-  const controlled = view.self.summon ? deck.find((d) => d.summon?.mode === "controlled")?.summon : null;
+  const fielded = deck.find((d) => d.id === view.self.summon?.spellId)?.summon;
+  const controlled = fielded?.mode === "controlled" ? fielded : null;
 
   // The server's clock, so the countdown does not depend on this device's.
   const offset = useRef(0);
@@ -175,7 +181,7 @@ function Fight({ screen, onScreen, onLeave }: { screen: Screen; onScreen: (s: Sc
   const expired = left === 0 && !screen.minigame && !busy;
   useEffect(() => {
     if (!expired) return;
-    const id = setTimeout(() => utils.battles.get.fetch({ battleId: screen.id }).then(onScreen).catch(() => {}), 1500);
+    const id = setTimeout(refresh, 1500);
     return () => clearTimeout(id);
   }, [expired, screen.id, screen.serverNow]); // eslint-disable-line react-hooks/exhaustive-deps
 

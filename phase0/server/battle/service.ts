@@ -5,7 +5,7 @@
 // The live state sits in the battle row (`session`) and holds Will numbers; it
 // is only ever turned into a `BattleScreen`, built from `toBattleView`.
 import crypto from "node:crypto";
-import { and, desc, eq, gte, inArray, lte, ne } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, lte, ne } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { requireDb } from "../db";
 import { trackEvent } from "../analytics";
@@ -54,6 +54,8 @@ const HISTORY_BATTLES = 20;
 const FRESH_BATTLES = 3;
 const FRESH_OPPONENT_SAMPLE = 10;
 export const TRAINING_OPPONENT = "Training Construct";
+/** Stands in for the name of an opponent whose account has been deleted. */
+export const DEPARTED_OPPONENT = "A departed mage";
 
 interface CastChoice {
   spellId: string;
@@ -254,14 +256,25 @@ async function trainingOpponent(seed: number): Promise<Opponent> {
   return { type: "system_bot", name: TRAINING_OPPONENT, userId: null, snapshotId: null, deck, avatar: "ashen", style: NEUTRAL_PLAYSTYLE, samples: {} };
 }
 
-async function profileOpponent(snapshot: typeof p0ProfileSnapshots.$inferSelect): Promise<Opponent> {
-  const [owner] = await requireDb().select({ username: p0Users.username }).from(p0Users).where(eq(p0Users.id, snapshot.userId)).limit(1);
+/** Null when the stored profile may no longer be fought: its owner is banned or gone, or too few of its spells are left. */
+async function profileOpponent(snapshot: typeof p0ProfileSnapshots.$inferSelect): Promise<Opponent | null> {
+  const [owner] = await requireDb().select({ username: p0Users.username, bannedAt: p0Users.bannedAt }).from(p0Users).where(eq(p0Users.id, snapshot.userId)).limit(1);
+  if (!owner || owner.bannedAt) return null;
+  // The snapshot keeps its own copy of each spell, so one taken down by moderation since then has to be dropped here.
+  const stored = snapshot.deck as BattleSpell[];
+  const live = await requireDb()
+    .select({ id: p0Spells.id })
+    .from(p0Spells)
+    .where(and(inArray(p0Spells.id, stored.map((s) => s.id)), isNull(p0Spells.removedAt)));
+  const liveIds = new Set(live.map((s) => s.id));
+  const deck = stored.filter((s) => liveIds.has(s.id));
+  if (deck.length < BATTLE.deckMin) return null;
   return {
     type: "profile",
-    name: owner?.username ?? "A wandering mage",
+    name: owner.username,
     userId: snapshot.userId,
     snapshotId: snapshot.id,
-    deck: snapshot.deck as BattleSpell[],
+    deck,
     avatar: snapshot.avatar as AvatarKey,
     style: { aggression: snapshot.aggression, risk: snapshot.riskTolerance, discipline: snapshot.resourceDiscipline },
     samples: await ownerSamples(snapshot.userId),
@@ -292,8 +305,13 @@ async function findProfile(userId: number, band: number, seed: number): Promise<
   const pool = (await db.select().from(p0ProfileSnapshots).where(and(...conditions)).orderBy(desc(p0ProfileSnapshots.createdAt)).limit(40)).filter(
     (s) => s.userId !== last?.opponentUserId
   );
-  if (!pool.length) return null;
-  return profileOpponent(pool[Math.floor(nextRandom({ rng: seed ^ 0x51ed27 }) * pool.length)]);
+  const pick = { rng: seed ^ 0x51ed27 };
+  while (pool.length) {
+    const [snapshot] = pool.splice(Math.floor(nextRandom(pick) * pool.length), 1);
+    const opponent = await profileOpponent(snapshot);
+    if (opponent) return opponent;
+  }
+  return null;
 }
 
 // ---- session mechanics ----
@@ -458,8 +476,13 @@ export async function currentBattle(userId: number, now = Date.now()): Promise<B
   return screen.result === null ? screen : null;
 }
 
+/** A read may have to settle an expired timer. If a turn or another read saved first, that result is the one to show. */
 export async function getBattle(userId: number, battleId: string, now = Date.now()): Promise<BattleScreen> {
-  return withBattle(userId, battleId, now, () => false);
+  const read = () => withBattle(userId, battleId, now, () => false);
+  return read().catch((error) => {
+    if (error instanceof BattleRulesError && error.code === "CONFLICT") return read();
+    throw error;
+  });
 }
 
 export async function startBattle(
@@ -493,6 +516,7 @@ export async function startBattle(
       .limit(1);
     if (!snapshot || snapshot.userId === userId) throw new BattleRulesError("NO_OPPONENT");
     opponent = await profileOpponent(snapshot);
+    if (!opponent) throw new BattleRulesError("NO_OPPONENT");
   } else if (input.mode === "brawl") {
     opponent = await findProfile(userId, strengthBand(deck), seed);
   }
@@ -517,7 +541,7 @@ export async function startBattle(
 
   const id = nanoid(36);
   const mode = opponent.type === "system_bot" && input.mode === "brawl" ? "brawl" : input.mode;
-  await db.insert(p0Battles).values({
+  const battle: typeof p0Battles.$inferInsert = {
     id,
     humanId: userId,
     humanSnapshotId: mySnapshot?.id ?? null,
@@ -529,7 +553,23 @@ export async function startBattle(
     seed,
     session,
     turnsPlayed: session.state.turn,
-  });
+  };
+  // Two taps, or two tabs, must not open two battles: the player's row is locked while we look and insert.
+  const alreadyOpen = await db.transaction(
+    async (tx) => {
+      await tx.select({ id: p0Users.id }).from(p0Users).where(eq(p0Users.id, userId)).for("update");
+      const [open] = await tx
+        .select({ id: p0Battles.id })
+        .from(p0Battles)
+        .where(and(eq(p0Battles.humanId, userId), eq(p0Battles.status, "active")))
+        .limit(1);
+      if (open) return open.id;
+      await tx.insert(p0Battles).values(battle);
+      return null;
+    },
+    { isolationLevel: "read committed" }
+  );
+  if (alreadyOpen) return getBattle(userId, alreadyOpen, now);
   await trackEvent({ eventType: "battle_started", userId, metadata: { battle_id: id, mode, opponent_type: opponent.type, terrain: session.state.terrain.key, rematch: input.rematchUserId !== undefined } });
   const [row] = await db.select().from(p0Battles).where(eq(p0Battles.id, id)).limit(1);
   return screenOf(row, session, now);
