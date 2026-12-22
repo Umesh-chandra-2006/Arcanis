@@ -19,6 +19,8 @@ export const ENV = {
   port: parseInt(process.env.PORT || "3100", 10),
   frontendUrl: process.env.FRONTEND_URL ?? "",
   corsAllowedOrigins: process.env.CORS_ALLOWED_ORIGINS ?? "",
+  /** The same long random value on Vercel and here; proves a request came through Vercel (server/_core/client-ip.ts). */
+  originSecret: process.env.ORIGIN_SECRET ?? "",
 
   // Text (Layer 1 and Layer 2c). Lists are "provider" or "provider:model", in cascade order.
   spellLlmProvider: process.env.SPELL_LLM_PROVIDER ?? "groq",

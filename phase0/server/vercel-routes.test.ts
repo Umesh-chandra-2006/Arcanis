@@ -8,6 +8,7 @@ const root = path.resolve(import.meta.dirname, "..");
 const app = fs.readFileSync(path.join(root, "client/src/App.tsx"), "utf8");
 const config = JSON.parse(fs.readFileSync(path.join(root, "vercel.json"), "utf8")) as {
   rewrites: { source: string; destination: string; has?: unknown }[];
+  routes: { src: string; continue?: boolean; transforms: { op: string; target: { key: string }; args: string }[] }[];
 };
 
 const normalise = (route: string) => route.replace(/:[A-Za-z]+/g, ":id");
@@ -24,6 +25,16 @@ describe("vercel.json routes", () => {
   it("has no catch-all, so unknown addresses are a real 404", () => {
     expect(spa.filter((s) => s.includes("(.*)"))).toEqual([]);
     expect(fs.existsSync(path.join(root, "client/public/404.html"))).toBe(true);
+  });
+
+  it("marks every request it passes to the API, and never contains the secret itself", () => {
+    const toApi = config.rewrites.filter((r) => r.destination.startsWith("https://"));
+    expect(toApi.length).toBeGreaterThan(3);
+    for (const { source } of toApi) {
+      const address = source.replace(":path*", "x/y").replace(":id", "x");
+      const route = config.routes.find((r) => new RegExp(`^${r.src}$`).test(address));
+      expect(route, source).toMatchObject({ continue: true, transforms: [{ op: "set", target: { key: "x-origin-secret" }, args: "$ORIGIN_SECRET" }] });
+    }
   });
 
   it("sends preview bots to the server before people get the SPA", () => {

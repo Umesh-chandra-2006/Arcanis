@@ -1,4 +1,4 @@
-import { TERMS_UPDATE_ERR_MSG, UNAUTHED_ERR_MSG } from "../../shared/constants";
+import { SESSION_CHECK_ERR_MSG, TERMS_UPDATE_ERR_MSG, UNAUTHED_ERR_MSG } from "../../shared/constants";
 import { initTRPC, TRPCError } from "@trpc/server";
 import superjson from "superjson";
 import type { TrpcContext } from "./context";
@@ -13,6 +13,7 @@ export const publicProcedure = t.procedure;
 const requireUser = t.middleware(async (opts) => {
   const { ctx, next } = opts;
   if (!ctx.user) {
+    if (ctx.sessionCheckFailed) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: SESSION_CHECK_ERR_MSG });
     throw new TRPCError({ code: "UNAUTHORIZED", message: UNAUTHED_ERR_MSG });
   }
   return next({ ctx: { ...ctx, user: ctx.user } });

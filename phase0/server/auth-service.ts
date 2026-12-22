@@ -124,7 +124,8 @@ export async function requestSignIn(email: string, req: RequestContext, signup?:
     [`signin:email:${normalized}`, 1, 60],
     [`signin:email-day:${normalized}`, 6, 86_400],
   ];
-  if (req.ip) limits.push([`signin:ip:${req.ip}`, 20, 3_600]);
+  // Roomy enough for a class or a hostel behind one address; the daily cap below bounds the total.
+  if (req.ip) limits.push([`signin:ip:${req.ip}`, 40, 3_600]);
   if (req.deviceId) limits.push([`signin:device:${req.deviceId}`, 10, 86_400]);
   // Last, so a request the limits above refuse does not count: a cap on all sign-in emails together. The
   // per-address limits do not stop a script that cycles through addresses, and the IP and device limits rest
@@ -210,7 +211,7 @@ export async function verifySignInCode(
 ): Promise<SignInResult> {
   const normalized = normalizeEmail(email);
   if (ip) {
-    const limit = await hitRateLimit(`signin-code:ip:${ip}`, 30, 3_600);
+    const limit = await hitRateLimit(`signin-code:ip:${ip}`, 60, 3_600);
     if (!limit.allowed) throw new AuthError(VALIDATION_MESSAGES.SIGNIN_RATE_LIMITED, "rate_limited");
   }
   if (!/^\d{6}$/.test(code)) throw new AuthError(VALIDATION_MESSAGES.CODE_INVALID, "invalid");

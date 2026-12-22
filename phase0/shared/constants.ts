@@ -1,5 +1,6 @@
 export const SUPPORT_EMAIL = "support@arcanis.world";
 export const UNAUTHED_ERR_MSG = "Please login (10001)";
+export const SESSION_CHECK_ERR_MSG = "Arcanis can't check your sign-in right now. You are still signed in; try again in a moment.";
 export const TERMS_UPDATE_ERR_MSG = "We have updated our Terms and Privacy Policy. Arcanis is now for people aged 18 and over. Accept them to continue.";
 
 // Spark economy, Phase 1a values (Master Doc v7.2 22.1, founder decision F7).

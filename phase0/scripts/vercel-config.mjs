@@ -31,6 +31,15 @@ export const SPA_ROUTES = [
   "/admin/feedback",
 ];
 
+// Requests Vercel passes to Render carry ORIGIN_SECRET (a Vercel environment variable), so the API can
+// tell them from callers who go straight to Render with a forged address (server/_core/client-ip.ts).
+// "set" replaces whatever a visitor sent. `continue` hands the request on to the rewrites below.
+const originSecret = (src) => ({
+  src,
+  transforms: [{ type: "request.headers", op: "set", target: { key: "x-origin-secret" }, args: "$ORIGIN_SECRET", env: ["ORIGIN_SECRET"] }],
+  continue: true,
+});
+
 export function buildConfig(origin) {
   return {
     buildCommand: "pnpm build:client",
@@ -50,6 +59,7 @@ export function buildConfig(origin) {
         ],
       },
     ],
+    routes: ["/api/(.*)", "/health", "/spell/(.*)"].map(originSecret),
     // Order matters: API and share routes before the SPA catch-all.
     rewrites: [
       { source: "/api/:path*", destination: `${origin}/api/:path*` },

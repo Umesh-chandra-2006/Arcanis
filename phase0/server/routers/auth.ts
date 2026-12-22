@@ -11,6 +11,7 @@ import {
   verifySignInLink,
   type SignInResult,
 } from "../auth-service";
+import { SESSION_CHECK_ERR_MSG } from "../../shared/constants";
 import { SignInCodeSchema, SignInLinkSchema, SignInPasswordSchema, SignInRequestSchema } from "../../shared/validation";
 import { recordSessionDay, trackEvent } from "../analytics";
 import type { Phase0User } from "../../drizzle/schema";
@@ -83,6 +84,8 @@ export const authRouter = router({
   }),
 
   me: publicProcedure.query(async ({ ctx }) => {
+    // "Could not check" must not read as "signed out": the client keeps trying instead of sending the player away.
+    if (ctx.sessionCheckFailed) throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: SESSION_CHECK_ERR_MSG });
     if (!ctx.user) return null;
     await recordSessionDay(ctx.user, ctx.sessionId);
     return publicUser(ctx.user, await sessionAllowsPasswordReset(sessionTokenOf(ctx)));
