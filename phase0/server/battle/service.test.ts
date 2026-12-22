@@ -256,7 +256,7 @@ describeDb("battles", () => {
     await addSpell(u.id, { researchReadyAt: new Date(Date.now() + 3_600_000) });
 
     const s = await startGuidedBattle(u.id, "tidecaller");
-    expect(s).toMatchObject({ guided: true, mode: "training", opponent: { type: "system_bot" }, view: { terrain: { key: "neutral_grounds" }, self: { maxHp: 95 }, opponent: { maxHp: 70 } } });
+    expect(s).toMatchObject({ guided: true, mode: "training", opponent: { type: "system_bot" }, view: { terrain: { key: "neutral_grounds" }, self: { maxHp: 95 }, opponent: { maxHp: 85 }, turn: 1, yourTurn: true } });
     const deck = (await getDeck(u.id))!;
     expect(deck.avatar).toBe("tidecaller");
     expect(deck.spellIds).toHaveLength(5);

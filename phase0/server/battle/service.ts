@@ -538,6 +538,7 @@ export async function startBattle(
     state: createBattle({
       seed,
       terrain: input.terrain,
+      first: input.guided ? "a" : undefined,
       a: { name: me?.username ?? "You", hp: mine.hp, mp: mine.mp, willCapacity: mine.will, deck },
       b: { name: opponent.name, hp: Math.round(theirs.hp * foeHealth), mp: theirs.mp, willCapacity: theirs.will, deck: opponent.deck },
     }),
@@ -586,8 +587,8 @@ export async function startBattle(
   return screenOf(row, session, now);
 }
 
-/** The first battle's construct starts below full health, in plain sight, so a new player gets to win one. */
-const GUIDED_FOE_HEALTH = 0.7;
+/** In the first battle the player moves first and the construct starts a little below full health, in plain sight, so most new players win it. */
+const GUIDED_FOE_HEALTH = 0.85;
 /** Five elements, five different minigames, for a player with few or no spells yet. */
 const STARTER_SPELLS = ["Ember Lance", "Ice Shard", "Gale Slash", "Stone Fist", "Radiant Strike"];
 
