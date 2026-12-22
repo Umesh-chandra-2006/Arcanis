@@ -13,7 +13,7 @@ import { containsProfanity } from "../shared/profanity";
 import { allocationPromptFields, computeBudgetSpec, enforceAllocation, type BudgetSpec, type EnforcementResult } from "../shared/power-budget";
 import { CREATION_ENABLED } from "../shared/taxonomy";
 import { toPublicSpell, type PublicSpell } from "../shared/spell-view";
-import { commitSpark, refundSpark, reserveSpark } from "./spark";
+import { commitSpark, refundSpark, reserveSpark, sparkTx, type Tx } from "./spark";
 import { grantStoneForCreation } from "./stones";
 import { checkBreaker, FORGE_COOLING_MESSAGE, tripBreaker } from "./spend-breaker";
 import { moderate as moderateDefault, recordModerationEvent, type ModerationSurface, type PolicyDecision } from "./moderation";
@@ -132,7 +132,56 @@ Commit to the identity the player described; never answer with middling values a
   }`;
 }
 
+/** Thrown inside the paying transaction so the spell is not saved either. */
+class SpendNotPendingError extends Error {
+  constructor() {
+    super("the reservation was released before the spell was saved");
+  }
+}
+
+/**
+ * Saves a finished spell and takes its payment in one transaction: both happen
+ * or neither does. `commit` returns false when the reservation is gone.
+ *
+ * A connection can also drop after the database committed but before it said so.
+ * The spell is looked up before that counts as a failure, or the player would be
+ * told a saved, paid spell failed and the forge queue would make it twice.
+ */
+export async function savePaidSpell(
+  values: typeof p0Spells.$inferInsert,
+  commit: (tx: Tx) => Promise<boolean>
+): Promise<Phase0Spell> {
+  const read = async (db: Tx | ReturnType<typeof requireDb>) => (await db.select().from(p0Spells).where(eq(p0Spells.id, values.id)).limit(1))[0];
+  try {
+    return await sparkTx(async (tx) => {
+      await tx.insert(p0Spells).values(values);
+      if (!(await commit(tx))) throw new SpendNotPendingError();
+      return read(tx);
+    });
+  } catch (error) {
+    if (error instanceof SpendNotPendingError) throw error;
+    const saved = await read(requireDb());
+    if (!saved) throw error;
+    console.warn("[Spell Pipeline] the save reported an error but the spell is there:", error);
+    return saved;
+  }
+}
+
+/** Closes the run's record. It is bookkeeping: a failure here never changes what the player is told. */
 export async function finishRun(
+  runId: string,
+  outcome: "success" | "refunded" | "user_rejected" | "error",
+  fields: Partial<typeof p0GenerationRuns.$inferInsert>,
+  trace: Trace
+): Promise<void> {
+  try {
+    await writeRun(runId, outcome, fields, trace);
+  } catch (error) {
+    console.warn("[Spell Pipeline] could not close run", runId, error);
+  }
+}
+
+async function writeRun(
   runId: string,
   outcome: "success" | "refunded" | "user_rejected" | "error",
   fields: Partial<typeof p0GenerationRuns.$inferInsert>,
@@ -486,7 +535,7 @@ export async function createSpell(
         : new Date(now.getTime() + (5 + (complexity - 1) * 5) * 60_000);
 
     const a = accepted.stats.allocation;
-    await db.insert(p0Spells).values({
+    const values: typeof p0Spells.$inferInsert = {
       id: runId,
       ownerId: userId,
       name: data.name,
@@ -522,20 +571,21 @@ export async function createSpell(
         description: data.description,
       },
       isPlatformSpell: false,
+    };
+    const spell = await savePaidSpell(values, async (tx) => {
+      if (!(await commitSpark(spend.entryId, tx))) return false;
+      // A forged spell yields one Refinement Stone, and only once its Spark is committed (Master Doc 22.1).
+      await grantStoneForCreation(userId, runId, tx);
+      return true;
     });
-    // A forged spell yields one Refinement Stone, and only once its Spark is committed (Master Doc 22.1).
-    if (await commitSpark(spend.entryId)) {
-      await grantStoneForCreation(userId, runId).catch((error) => console.warn("[Stones] grant failed:", error));
-    }
+    // The spell is saved and paid for. Nothing below may report a failure.
     await finishRun(runId, "success", { ...flags, attempts, spellId: runId }, trace);
     await payReferralOnFirstCreation(userId).catch((error) => console.warn("[Referral] payout failed:", error));
-
-    const [spell] = await db.select().from(p0Spells).where(eq(p0Spells.id, runId)).limit(1);
     return { success: true, spell: toPublicSpell(spell, now), sparkBalance: spend.balance };
   } catch (error) {
     console.error("[Spell Pipeline] unexpected error:", error);
     await refundSpark(spend.entryId).catch(() => {});
-    await finishRun(runId, "error", { ...flags, failureReason: "exception" }, trace).catch(() => {});
+    await finishRun(runId, "error", { ...flags, failureReason: "exception" }, trace);
     return { success: false, code: "generation_failed", error: VALIDATION_MESSAGES.GENERATION_FAILED, sparkBalance: spend.balance + 1 };
   }
 }

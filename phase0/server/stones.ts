@@ -36,9 +36,9 @@ export async function getStoneBalance(userId: number): Promise<number> {
  * Mints the stone a forged spell earns. Call only after that creation's Spark
  * has committed. Idempotent per spell, so a retry can never mint twice.
  */
-export async function grantStoneForCreation(userId: number, spellId: string): Promise<boolean> {
+export async function grantStoneForCreation(userId: number, spellId: string, db: Tx | Db = requireDb()): Promise<boolean> {
   try {
-    await requireDb().insert(p0StoneLedger).values({
+    await db.insert(p0StoneLedger).values({
       id: nanoid(36),
       userId,
       amount: STONES.perCreation,
@@ -97,17 +97,17 @@ export async function reserveStone(userId: number, runId: string, now = new Date
   );
 }
 
-async function settle(entryId: string, status: "committed" | "reversed"): Promise<boolean> {
-  const [result] = await requireDb()
+async function settle(entryId: string, status: "committed" | "reversed", db: Tx | Db = requireDb()): Promise<boolean> {
+  const [result] = await db
     .update(p0StoneLedger)
     .set({ status, updatedAt: sql`CURRENT_TIMESTAMP(3)` })
     .where(and(eq(p0StoneLedger.id, entryId), eq(p0StoneLedger.status, "pending"), eq(p0StoneLedger.type, "spend_mend")));
   return (result as { affectedRows?: number }).affectedRows === 1;
 }
 
-/** Commits a reserved stone. Returns false if it was not pending. */
-export function commitStone(entryId: string): Promise<boolean> {
-  return settle(entryId, "committed");
+/** Commits a reserved stone. Returns false if it was not pending. Pass a transaction to commit it together with what it pays for. */
+export function commitStone(entryId: string, db?: Tx | Db): Promise<boolean> {
+  return settle(entryId, "committed", db);
 }
 
 /** Returns a reserved stone. A conditional update, so only one of any number of concurrent refunds succeeds. */

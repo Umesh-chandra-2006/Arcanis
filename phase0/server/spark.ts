@@ -8,7 +8,7 @@ import { p0DeviceGrants, p0SparkLedger, p0Users, type Phase0SparkLedgerEntry } f
 import { SPARK } from "../shared/constants";
 
 type Db = ReturnType<typeof requireDb>;
-type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 type EntryType = Phase0SparkLedgerEntry["type"];
 
 /** A creation that has neither committed nor refunded after this long crashed. */
@@ -33,7 +33,7 @@ async function balanceIn(tx: Tx | Db, userId: number): Promise<number> {
  * the lock before. (TiDB's REPEATABLE READ fixes the snapshot at BEGIN, which
  * let parallel reserves overspend.)
  */
-function sparkTx<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
+export function sparkTx<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
   return requireDb().transaction(fn, { isolationLevel: "read committed" });
 }
 
@@ -176,9 +176,8 @@ export async function reserveSpark(userId: number, runId: string, now = new Date
   });
 }
 
-/** Commits a reserved spend. Returns false if it was not pending. */
-export async function commitSpark(entryId: string): Promise<boolean> {
-  const db = requireDb();
+/** Commits a reserved spend. Returns false if it was not pending. Pass a transaction to commit it together with what it pays for. */
+export async function commitSpark(entryId: string, db: Tx | Db = requireDb()): Promise<boolean> {
   const [result] = await db
     .update(p0SparkLedger)
     .set({ status: "committed", updatedAt: sql`CURRENT_TIMESTAMP(3)` })

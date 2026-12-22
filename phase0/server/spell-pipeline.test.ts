@@ -1,9 +1,9 @@
-import { it, expect } from "vitest";
+import { it, expect, vi } from "vitest";
 import sharp from "sharp";
 import { nanoid } from "nanoid";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { getDb } from "./db";
-import { p0GenerationRuns, p0ModerationEvents, p0Spells, p0Users } from "../drizzle/schema";
+import { p0GenerationRuns, p0ModerationEvents, p0Spells, p0SparkLedger, p0StoneLedger, p0Users } from "../drizzle/schema";
 import { createSpell, getMySpells, getSpellPublic, type PipelineDeps } from "./spell-pipeline";
 import { listCodex, setCodexShared } from "./codex";
 import { getSparkBalance, grantSpark } from "./spark";
@@ -312,5 +312,78 @@ describeDb("creation pipeline", () => {
     expect(result.success).toBe(false);
     expect((await getSparkBalance(user.id, isolatedDay)).balance).toBe(before);
     expect((await getBreakerStatus(isolatedDay)).reason).toBe("provider_quota");
+  });
+});
+
+describeDb("a spell and its payment are saved together", () => {
+  const after = async (userId: number) => {
+    const db = (await getDb())!;
+    const spells = await db.select({ id: p0Spells.id }).from(p0Spells).where(eq(p0Spells.ownerId, userId));
+    const stones = await db.select({ id: p0StoneLedger.id }).from(p0StoneLedger).where(eq(p0StoneLedger.userId, userId));
+    return { spells: spells.length, stones: stones.length, spark: (await getSparkBalance(userId)).balance };
+  };
+
+  it("saves no spell when the reservation was already given back", async () => {
+    const user = await funded(3);
+    const release = async () => {
+      await (await getDb())!.update(p0SparkLedger).set({ status: "reversed" }).where(and(eq(p0SparkLedger.userId, user.id), eq(p0SparkLedger.status, "pending")));
+      return textReply(goodJson());
+    };
+    const result = await createSpell(user.id, INPUT, { deps: deps({ text: release }) });
+    expect(result).toMatchObject({ success: false, code: "generation_failed" });
+    expect(await after(user.id)).toEqual({ spells: 0, stones: 0, spark: 3 });
+  });
+
+  it("saves nothing and gives the Spark back when the save fails", async () => {
+    const user = await funded(3);
+    const db = (await getDb())!;
+    const real = db.transaction.bind(db);
+    const spy = vi.spyOn(db, "transaction");
+    // The first transaction reserves; the second saves the spell and fails at its very end.
+    spy.mockImplementationOnce(real as any).mockImplementationOnce(((fn: any, options: any) =>
+      real(async (tx: any) => {
+        await fn(tx);
+        throw new Error("connection lost before commit");
+      }, options)) as any);
+    try {
+      const result = await createSpell(user.id, INPUT, { deps: deps() });
+      expect(result).toMatchObject({ success: false, sparkBalance: 3 });
+    } finally {
+      spy.mockRestore();
+    }
+    expect(await after(user.id)).toEqual({ spells: 0, stones: 0, spark: 3 });
+  });
+
+  it("reports success when only the database's reply was lost", async () => {
+    const user = await funded(3);
+    const db = (await getDb())!;
+    const real = db.transaction.bind(db);
+    const spy = vi.spyOn(db, "transaction");
+    spy.mockImplementationOnce(real as any).mockImplementationOnce((async (fn: any, options: any) => {
+      await real(fn, options);
+      throw new Error("connection lost after commit");
+    }) as any);
+    try {
+      expect((await createSpell(user.id, INPUT, { deps: deps() })).success).toBe(true);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(await after(user.id)).toEqual({ spells: 1, stones: 1, spark: 2 });
+  });
+
+  it("still reports success when the run record cannot be closed", async () => {
+    const user = await funded(3);
+    const db = (await getDb())!;
+    const real = db.update.bind(db);
+    const spy = vi.spyOn(db, "update").mockImplementation(((table: any) => {
+      if (table === p0GenerationRuns) throw new Error("runs table unavailable");
+      return real(table);
+    }) as any);
+    try {
+      expect((await createSpell(user.id, INPUT, { deps: deps() })).success).toBe(true);
+    } finally {
+      spy.mockRestore();
+    }
+    expect(await after(user.id)).toEqual({ spells: 1, stones: 1, spark: 2 });
   });
 });
