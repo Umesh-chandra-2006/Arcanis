@@ -259,7 +259,7 @@ export default function Create() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-      <Page title="Lab" subtitle="Describe a spell. The forge balances it, writes its lore and paints its card.">
+      <Page title="Lab" subtitle="Describe a spell. The forge balances it, writes its lore and sets it on a card.">
         <AnimatePresence mode="wait">
           {phase === "form" && (
             <motion.div
