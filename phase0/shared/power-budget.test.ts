@@ -173,10 +173,10 @@ describe("Layer 2a enforcement (property)", () => {
     expect(heavy.allocation.mp_cost).toBeGreaterThan(quick.allocation.mp_cost);
   });
 
-  it("the creation subset is all 12 elements, five categories, Instant only", () => {
+  it("the creation subset is all 12 elements, five categories, and Trap and Charged beside Instant", () => {
     expect(CREATION_ENABLED.elements).toHaveLength(12);
     expect([...CREATION_ENABLED.categories]).toEqual(["Attack", "Defense", "Regen", "Debuff", "Drain"]);
-    expect([...CREATION_ENABLED.castTypes]).toEqual(["Instant"]);
+    expect([...CREATION_ENABLED.castTypes]).toEqual(["Instant", "Trap", "Charged"]);
   });
 
   it("strain descriptor spans light, moderate, heavy over the tier's Will span", () => {

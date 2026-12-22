@@ -22,11 +22,11 @@ export type Category = (typeof CATEGORIES)[number];
 export type CastType = (typeof CAST_TYPES)[number];
 export type Tier = (typeof TIERS)[number];
 
-/** Temporary 1a subset: Trap and Charged return with battles (founder decision G1). */
+/** What the Lab offers. Trap and Charged open with battles (founder decision G1): shared/validation.ts refuses them until then. */
 export const CREATION_ENABLED = {
   elements: ELEMENTS,
   categories: ["Attack", "Defense", "Regen", "Debuff", "Drain"] as const satisfies readonly Category[],
-  castTypes: ["Instant"] as const satisfies readonly CastType[],
+  castTypes: ["Instant", "Trap", "Charged"] as const satisfies readonly CastType[],
   /** Player-created spells are Basic until progression ships. Tier never comes from the model. */
   tier: "Basic" as const satisfies Tier,
 };

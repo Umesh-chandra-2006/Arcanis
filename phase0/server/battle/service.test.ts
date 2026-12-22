@@ -358,7 +358,8 @@ describeDb("battles", () => {
     const hp = started.view.opponent.hp;
     // An accuracy sent alongside is ignored: with no events the cast lands at the minimum.
     const after = await caller.battles.submitCast({ battleId: started.id, events: [], accuracy: 1 } as never);
-    expect(hp - after.view.opponent.hp).toBeLessThanOrEqual(12);
+    // The minimum is 10, up to 13 on ground that favours it; a full-accuracy cast lands for 25 or more anywhere.
+    expect(hp - after.view.opponent.hp).toBeLessThan(15);
     await expect(caller.battles.get({ battleId: "missing" })).rejects.toMatchObject({ code: "NOT_FOUND" });
     await expect(caller.battles.saveDeck({ spellIds: [spellId, "x", "y"], avatar: "ashen" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
     await caller.battles.forfeit({ battleId: started.id });

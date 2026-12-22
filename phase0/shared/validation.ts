@@ -1,11 +1,15 @@
 import { z } from "zod";
+import { FEATURES } from "./constants";
 import { CREATION_ENABLED } from "./taxonomy";
 
 export const SpellCreationInputSchema = z.object({
   name: z.string().trim().min(1).max(64),
   element: z.enum(CREATION_ENABLED.elements),
   category: z.enum(CREATION_ENABLED.categories),
-  castType: z.enum(CREATION_ENABLED.castTypes).default("Instant"),
+  castType: z
+    .enum(CREATION_ENABLED.castTypes)
+    .refine((t) => t === "Instant" || FEATURES.battles, "That cast type opens with battles.")
+    .default("Instant"),
   description: z.string().trim().min(1).max(1000),
 });
 

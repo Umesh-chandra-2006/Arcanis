@@ -11,6 +11,8 @@ import { getBreakerStatus } from "./spend-breaker";
 import { AllProvidersFailedError, ProviderError } from "./providers/errors";
 import type { PolicyDecision } from "./moderation";
 import type { ImageResult, TextResult } from "../shared/providers";
+import { FEATURES } from "../shared/constants";
+import { SpellCreationInputSchema } from "../shared/validation";
 import { describeDb } from "./test/db";
 import { createTestUser } from "./test/factories";
 
@@ -74,6 +76,25 @@ describeDb("creation pipeline", () => {
     const [row] = await (await getDb())!.select().from(p0Spells).where(eq(p0Spells.id, result.spell!.id));
     expect(row.ogImageUrl).toMatch(/^data:image\/jpeg/);
     expect(row.dominantColor).toMatch(/^#[0-9a-f]{6}$/);
+  });
+
+  it("forges Trap and Charged spells once battles are open, and refuses them before", async () => {
+    const user = await funded(3);
+    const db = (await getDb())!;
+    for (const castType of ["Charged", "Trap"] as const) {
+      const result = await createSpell(user.id, { ...INPUT, castType }, { deps: deps() });
+      expect(result.success).toBe(true);
+      const [row] = await db.select().from(p0Spells).where(eq(p0Spells.id, result.spell!.id));
+      expect(row.castType).toBe(castType);
+      expect(row.interruptionThreshold === null).toBe(castType === "Trap");
+    }
+    FEATURES.battles = false;
+    try {
+      expect(SpellCreationInputSchema.safeParse({ ...INPUT, castType: "Trap" }).success).toBe(false);
+      expect(SpellCreationInputSchema.safeParse(INPUT).success).toBe(true);
+    } finally {
+      FEATURES.battles = true;
+    }
   });
 
   it("rejects harmful input before generation: Spark spent, strike added, nothing generated", async () => {

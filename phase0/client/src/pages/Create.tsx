@@ -35,10 +35,16 @@ import {
   LogOut,
   Hourglass,
 } from "lucide-react";
-import { CREATION_ENABLED, type CreationCategory, type Element } from "@shared/taxonomy";
+import { CREATION_ENABLED, type CreationCastType, type CreationCategory, type Element } from "@shared/taxonomy";
 
 const ELEMENTS = CREATION_ENABLED.elements;
 const CATEGORIES = CREATION_ENABLED.categories;
+/** Trap and Charged only mean something in battle, so the choice opens with it. */
+const CAST_NOTES: Record<CreationCastType, string> = {
+  Instant: "Strikes the moment it is cast.",
+  Trap: "Lies in wait until your foe strikes, then answers once, harder.",
+  Charged: "Gathers for a turn, then lands far harder. A heavy blow can break it.",
+};
 
 const FORGE_STEPS = [
   "Reading your words…",
@@ -66,6 +72,7 @@ export default function Create() {
   const [name, setName] = useState("");
   const [element, setElement] = useState<string>(() => exampleKind()?.element ?? "Fire");
   const [category, setCategory] = useState<string>(() => exampleKind()?.category ?? "Attack");
+  const [castType, setCastType] = useState<CreationCastType>("Instant");
   const [description, setDescription] = useState("");
   const [phase, setPhase] = useState<"form" | "forging" | "done">("form");
   const [stepIndex, setStepIndex] = useState(0);
@@ -171,7 +178,7 @@ export default function Create() {
         name: name.trim(),
         element: element as Element,
         category: category as CreationCategory,
-        castType: "Instant",
+        castType,
         description: description.trim(),
       });
 
@@ -344,14 +351,19 @@ export default function Create() {
 
                     <div className="space-y-2">
                       <Label>Cast Type</Label>
-                      <Select value="Instant" disabled>
+                      <Select value={castType} onValueChange={(v) => setCastType(v as CreationCastType)} disabled={!FEATURES.battles}>
                         <SelectTrigger className="w-full">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="Instant">Instant</SelectItem>
+                          {CREATION_ENABLED.castTypes.map((type) => (
+                            <SelectItem key={type} value={type}>
+                              {type}
+                            </SelectItem>
+                          ))}
                         </SelectContent>
                       </Select>
+                      {FEATURES.battles && <p className="text-xs text-muted-foreground">{CAST_NOTES[castType]}</p>}
                     </div>
                   </div>
 
