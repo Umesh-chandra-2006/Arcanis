@@ -18,6 +18,7 @@ import {
   defaultDeps,
   describeCategory,
   finishRun,
+  savePaidSpell,
   generateVerifiedIdentity,
   isTakenDown,
   screenPlayerInput,
@@ -203,7 +204,7 @@ export async function mendSpell(
 
     const a = accepted.stats.allocation;
     const description = (original.generationMetadata as { description?: unknown } | null)?.description;
-    await db.insert(p0Spells).values({
+    const values: typeof p0Spells.$inferInsert = {
       id: runId,
       ownerId: userId,
       name,
@@ -242,17 +243,15 @@ export async function mendSpell(
       },
       isPlatformSpell: false,
       refinedFromId: original.id,
-    });
+    };
     // No Spark entry, no stone minted, no referral payout: only the stone moves.
-    await commitStone(spend.entryId);
+    const spell = await savePaidSpell(values, (tx) => commitStone(spend.entryId, tx));
     await finishRun(runId, "success", { ...flags, attempts, spellId: runId }, trace);
-
-    const [spell] = await db.select().from(p0Spells).where(eq(p0Spells.id, runId)).limit(1);
     return { success: true, spell: toPublicSpell(spell, now), stoneBalance: spend.balance };
   } catch (error) {
     console.error("[Spell Mend] unexpected error:", error);
     await refundStone(spend.entryId).catch(() => {});
-    await finishRun(runId, "error", { ...flags, failureReason: "exception" }, trace).catch(() => {});
+    await finishRun(runId, "error", { ...flags, failureReason: "exception" }, trace);
     return { success: false, code: "generation_failed", error: VALIDATION_MESSAGES.MEND_FAILED, stoneBalance: spend.balance + STONES.mendCost };
   }
 }

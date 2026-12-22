@@ -30,8 +30,33 @@ export async function getDb(): Promise<MySql2Database<typeof schema> | null> {
   return _initPromise;
 }
 
-export function getPool(): mysql.Pool | null {
-  return _pool;
+const PING_TIMEOUT_MS = 5_000;
+const PING_REUSE_MS = 5_000;
+let _ping: { at: number; result: Promise<boolean> } | null = null;
+
+async function ping(): Promise<boolean> {
+  await getDb();
+  if (!_pool) return false;
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error("timed out")), PING_TIMEOUT_MS);
+  });
+  try {
+    await Promise.race([_pool.query("SELECT 1"), timeout]);
+    return true;
+  } catch (error) {
+    const e = error as { code?: string; message?: string };
+    console.error("[Health] database check failed:", e.code ?? e.message ?? "unknown error");
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Whether the database answers a query now. The answer is reused for 5 seconds, so a flood of checks is not a flood of queries. */
+export function databaseAnswers(now = Date.now()): Promise<boolean> {
+  if (!_ping || now - _ping.at >= PING_REUSE_MS) _ping = { at: now, result: ping() };
+  return _ping.result;
 }
 
 export function requireDb(): MySql2Database<typeof schema> {

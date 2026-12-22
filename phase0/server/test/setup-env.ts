@@ -12,9 +12,12 @@ process.env.DATABASE_URL = decision.ok ? decision.url : "";
 process.env.ARCANIS_TEST_DB = decision.ok ? "1" : "";
 process.env.NODE_ENV = "test";
 process.env.JWT_SECRET ||= "test-secret";
+process.env.ORIGIN_SECRET = "";
 // The shared test database accumulates creations across runs; breaker tests set
 // their own limits explicitly.
 process.env.DAILY_CREATION_LIMIT = "1000000";
+// Likewise every test sign-in counts toward the daily sign-in email cap; its own test sets a low one.
+process.env.DAILY_SIGNIN_EMAIL_LIMIT = "1000000";
 
 // Tests never call live providers (no quota spent, no real email) unless asked.
 if (process.env.LIVE_PROVIDERS !== "1") {

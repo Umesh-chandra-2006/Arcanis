@@ -50,7 +50,7 @@ export function AppShell() {
   // Desktop: the sidebar folds to an icon rail. A per-browser convenience only.
   const [collapsed, setCollapsed] = useState(readCollapsed);
   const location = useLocation();
-  const { user, isAuthenticated } = useAuth();
+  const { user, isAuthenticated, unreachable, retrySession } = useAuth();
   const mustAcceptTerms = !!user && !user.termsAccepted;
 
   useEffect(() => {
@@ -129,6 +129,14 @@ export function AppShell() {
       )}
 
       <main className={cn("min-w-0 flex-1 pt-14 transition-[margin] duration-300 lg:pt-0", collapsed ? "lg:ml-16" : "lg:ml-56")}>
+        {unreachable && (
+          <div role="status" className="flex flex-wrap items-center justify-center gap-3 border-b border-primary/30 bg-card px-4 py-2 text-center text-sm text-foreground">
+            Arcanis is waking up or can't be reached. Trying again.
+            <Button variant="outline" size="sm" onClick={retrySession}>
+              Try now
+            </Button>
+          </div>
+        )}
         <AnimatePresence mode="wait">
           <motion.div
             key={location.pathname}

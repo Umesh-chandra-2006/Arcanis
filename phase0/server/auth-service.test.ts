@@ -12,6 +12,7 @@ import {
   isDisposableEmail,
   requestSignIn,
   setPassword,
+  SIGNIN_EMAIL_DAY_KEY,
   signInWithPassword,
   revokeSession,
   userForSession,
@@ -23,6 +24,7 @@ import { getDb } from "./db";
 import { ENV } from "./_core/env";
 import { p0LoginTokens, p0SparkLedger, p0Users } from "../drizzle/schema";
 import { describeDb } from "./test/db";
+import { peekRateLimit } from "./db-rate-limit";
 import { createTestUser } from "./test/factories";
 import { LOGIN_CODE_MAX_ATTEMPTS, VALIDATION_MESSAGES } from "../shared/constants";
 
@@ -170,6 +172,28 @@ describeDb("identity (Build Plan 16)", () => {
     const email = freshEmail();
     await requestSignIn(email, req(), TICKED);
     await expect(requestSignIn(email, req(), TICKED)).rejects.toMatchObject({ code: "rate_limited" });
+  });
+
+  it("stops all sign-in emails at the daily cap, without making a code", async () => {
+    const env = ENV as { dailySigninEmailLimit: number };
+    const saved = env.dailySigninEmailLimit;
+    // The shared test database already holds today's count; leave room for exactly two more.
+    const today = await peekRateLimit(SIGNIN_EMAIL_DAY_KEY, Number.MAX_SAFE_INTEGER, 86_400);
+    env.dailySigninEmailLimit = today.count + 2;
+    const refused = freshEmail();
+    try {
+      await requestSignIn(freshEmail(), req(), TICKED);
+      await requestSignIn(freshEmail(), req(), TICKED);
+      // A new address, a new IP and a new device: only the daily cap is left to stop it.
+      await expect(requestSignIn(refused, req(), TICKED)).rejects.toMatchObject({
+        code: "rate_limited",
+        message: VALIDATION_MESSAGES.SIGNIN_EMAILS_PAUSED,
+      });
+    } finally {
+      env.dailySigninEmailLimit = saved;
+    }
+    const tokens = await (await getDb())!.select().from(p0LoginTokens).where(eq(p0LoginTokens.email, refused));
+    expect(tokens).toHaveLength(0);
   });
 
   it("a failed send does not make the player wait: the next request is not rate-limited", async () => {

@@ -19,6 +19,8 @@ export const ENV = {
   port: parseInt(process.env.PORT || "3100", 10),
   frontendUrl: process.env.FRONTEND_URL ?? "",
   corsAllowedOrigins: process.env.CORS_ALLOWED_ORIGINS ?? "",
+  /** The same long random value on Vercel and here; proves a request came through Vercel (server/_core/client-ip.ts). */
+  originSecret: process.env.ORIGIN_SECRET ?? "",
 
   // Text (Layer 1 and Layer 2c). Lists are "provider" or "provider:model", in cascade order.
   spellLlmProvider: process.env.SPELL_LLM_PROVIDER ?? "groq",
@@ -63,6 +65,8 @@ export const ENV = {
   // Spend protection (Build Plan 7.7)
   dailySpendLimitUsd: num(process.env.DAILY_SPEND_LIMIT_USD, 2),
   dailyCreationLimit: num(process.env.DAILY_CREATION_LIMIT, 50),
+  /** Sign-in emails a day across every player; keep it below the email provider's free quota (Brevo: 300). */
+  dailySigninEmailLimit: num(process.env.DAILY_SIGNIN_EMAIL_LIMIT, 250),
   /** Providers that bill real money; spend from others is shadow cost. Empty while all keys are free. */
   billedProviders: (process.env.BILLED_PROVIDERS ?? "").split(",").map((s) => s.trim()).filter(Boolean),
   founderAlertEmail: process.env.FOUNDER_ALERT_EMAIL ?? "",

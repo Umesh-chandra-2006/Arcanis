@@ -7,11 +7,12 @@ import helmet from "helmet";
 import cors from "cors";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
-import { getDb } from "../db";
+import { databaseAnswers, getDb } from "../db";
 import { serveStatic, setupVite } from "./vite";
 import { getSpellRow, isResearching, isTakenDown } from "../spell-pipeline";
 import { ENV } from "./env";
 import { findProjectRoot } from "./paths";
+import { cameThroughVercel } from "./client-ip";
 import { deviceCookieMiddleware } from "./cookies";
 import sharp from "sharp";
 import { ogVariant } from "../spell-images";
@@ -236,7 +237,18 @@ export async function startApp(app: Express) {
   // Hops of trusted proxies in front of the app (Render = 1; Vercel rewrite then Render = 2).
   app.set("trust proxy", Number(process.env.TRUST_PROXY_HOPS ?? 1));
 
+  // Shows whether ORIGIN_SECRET matches on both sides, without showing it: `curl -sI https://<site>/health`.
+  app.use("/health", (req, res, next) => {
+    if (ENV.originSecret) res.set("X-Arcanis-Via", cameThroughVercel(req) ? "vercel" : "direct");
+    next();
+  });
+  // Is the process up. Says nothing about the database, so a host that restarts on failure is not set off by one.
   app.get("/health", (_req, res) => res.send("OK"));
+  // Is the site usable: the uptime monitor watches this one, so a dead database raises an alert.
+  app.get("/health/ready", async (_req, res) => {
+    const ready = await databaseAnswers();
+    res.set("Cache-Control", "no-store").status(ready ? 200 : 503).send(ready ? "OK" : "DATABASE UNAVAILABLE");
+  });
   app.use(deviceCookieMiddleware);
 
   app.use(express.json({ limit: "10mb" }));

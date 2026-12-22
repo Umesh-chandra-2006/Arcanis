@@ -20,8 +20,11 @@ export interface AuthUser {
 interface AuthContextValue {
   user: AuthUser | null;
   isAuthenticated: boolean;
-  /** True until the first session check returns. */
+  /** True until a session check has answered. A check that failed has not answered, so nobody is treated as signed out by an outage. */
   isLoading: boolean;
+  /** The session check is failing (server asleep or down). It is tried again every 10 seconds. */
+  unreachable: boolean;
+  retrySession: () => void;
   /**
    * Call after a successful sign-in; the session cookie is already set.
    * `viaEmail` marks a sign-in by emailed code or link, which is also the
@@ -45,7 +48,15 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 // The session lives in an httpOnly cookie; the client never sees a token.
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const utils = trpc.useUtils();
-  const me = trpc.auth.me.useQuery(undefined, { staleTime: 5 * 60_000, retry: false });
+  const me = trpc.auth.me.useQuery(undefined, {
+    staleTime: 5 * 60_000,
+    retry: 2,
+    refetchInterval: (query) => (query.state.status === "error" ? 10_000 : false),
+  });
+  const isLoading = me.data === undefined;
+  const unreachable = isLoading && me.failureCount > 1;
+  const { refetch } = me;
+  const retrySession = useCallback(() => void refetch(), [refetch]);
   const logoutMutation = trpc.auth.logout.useMutation();
   const [resetOffer, setResetOffer] = useState(false);
   const [holdWelcome, setHoldWelcome] = useState(false);
@@ -72,8 +83,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const user = (me.data ?? null) as AuthUser | null;
   const value = useMemo(
-    () => ({ user, isAuthenticated: user !== null, isLoading: me.isLoading, login, logout, resetOffer, dismissResetOffer, holdWelcome, setHoldWelcome, welcomeShare, requestWelcome }),
-    [user, me.isLoading, login, logout, resetOffer, dismissResetOffer, holdWelcome, welcomeShare, requestWelcome]
+    () => ({ user, isAuthenticated: user !== null, isLoading, unreachable, retrySession, login, logout, resetOffer, dismissResetOffer, holdWelcome, setHoldWelcome, welcomeShare, requestWelcome }),
+    [user, isLoading, unreachable, retrySession, login, logout, resetOffer, dismissResetOffer, holdWelcome, welcomeShare, requestWelcome]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

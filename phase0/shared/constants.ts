@@ -1,5 +1,6 @@
 export const SUPPORT_EMAIL = "support@arcanis.world";
 export const UNAUTHED_ERR_MSG = "Please login (10001)";
+export const SESSION_CHECK_ERR_MSG = "Arcanis can't check your sign-in right now. You are still signed in; try again in a moment.";
 export const TERMS_UPDATE_ERR_MSG = "We have updated our Terms and Privacy Policy. Arcanis is now for people aged 18 and over. Accept them to continue.";
 
 // Spark economy, Phase 1a values (Master Doc v7.2 22.1, founder decision F7).
@@ -150,6 +151,7 @@ export const VALIDATION_MESSAGES = {
   EMAIL_INVALID: "Please enter a valid email address",
   EMAIL_DISPOSABLE: "Disposable email addresses are not allowed",
   SIGNIN_RATE_LIMITED: "Too many sign-in attempts. Please wait a few minutes and try again.",
+  SIGNIN_EMAILS_PAUSED: "Sign-in emails are paused until 00:00 UTC. If you have set a password, you can sign in with it now.",
   PASSWORD_INVALID: "That email and password don't match. New here or forgot it? Get an emailed code instead.",
   TERMS_REQUIRED: "New to Arcanis? Go back, tick the box to confirm you are 18 or older, accept the terms and consent to the privacy policy, then ask for a new code.",
   CURRENT_PASSWORD_INVALID: "That is not your current password.",

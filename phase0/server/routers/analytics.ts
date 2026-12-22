@@ -30,7 +30,7 @@ export const analyticsRouter = router({
     const props = schema.safeParse(input.metadata);
     if (!props.success) throw new TRPCError({ code: "BAD_REQUEST", message: "Invalid event props" });
     const limits = [
-      checkRateLimit(`track:ip:${ctx.ip ?? "unknown"}`, 120, 3600),
+      checkRateLimit(`track:ip:${ctx.ip ?? "unknown"}`, 600, 3600),
       ...(ctx.sessionId ? [checkRateLimit(`track:anon:${ctx.sessionId}`, 60, 3600)] : []),
     ];
     if (limits.some((l) => !l.allowed)) throw new TRPCError({ code: "TOO_MANY_REQUESTS" });
