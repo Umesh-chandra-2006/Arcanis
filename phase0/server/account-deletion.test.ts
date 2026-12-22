@@ -2,10 +2,11 @@ import { describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { getDb } from "./db";
-import { p0AnalyticsEvents, p0Feedback, p0Reviews, p0Sessions, p0SparkLedger, p0SpellVotes, p0Spells, p0Users } from "../drizzle/schema";
+import { p0AnalyticsEvents, p0Battles, p0Decks, p0Feedback, p0MinigameResults, p0Notifications, p0ProfileSnapshots, p0Reviews, p0Sessions, p0SparkLedger, p0SpellVotes, p0Spells, p0Users } from "../drizzle/schema";
 import { describeDb } from "./test/db";
 import { createTestUser } from "./test/factories";
 import { cancelAccountDeletion, deleteAccount, dueNotice, processAccountDeletions, scheduleAccountDeletion, scheduledDeletions } from "./account-deletion";
+import { DEPARTED_OPPONENT, getBattle, saveDeck, startBattle } from "./battle/service";
 import { SUPPORT_EMAIL } from "../shared/constants";
 
 const DAY = 86_400_000;
@@ -163,6 +164,39 @@ describeDb("deleteAccount", () => {
     expect(await row(other.id)).toBeDefined();
     expect(await db.select().from(p0Spells).where(eq(p0Spells.id, theirs))).toHaveLength(1);
     expect(await db.select().from(p0Reviews).where(eq(p0Reviews.id, theirsKept))).toHaveLength(1);
+  });
+
+  it("removes the player's battle data and their name from battles others fought", async () => {
+    const db = (await getDb())!;
+    const player = await createTestUser();
+    const other = await createTestUser();
+    const deck = async (userId: number) => {
+      const spellIds = [await addSpell(userId), await addSpell(userId), await addSpell(userId)];
+      await saveDeck(userId, { spellIds, avatar: "ashen" });
+    };
+    await deck(player.id);
+    await deck(other.id);
+    const mine = await startBattle(player.id, { mode: "brawl", rematchUserId: other.id });
+    const theirs = await startBattle(other.id, { mode: "brawl", rematchUserId: player.id });
+    await db.insert(p0MinigameResults).values({ userId: player.id, elementGroup: "rapid", accuracy: 0.5, battleId: mine.id });
+    const note = (userId: number, byUserId: number) => ({ id: nanoid(36), userId, kind: "profile_defeated", payload: { battleId: "x", byUserId, byName: "n" } });
+    await db.insert(p0Notifications).values([note(player.id, other.id), note(other.id, player.id), note(other.id, other.id)]);
+
+    await deleteAccount(player.email, { send: inbox().send });
+
+    expect(await db.select().from(p0Decks).where(eq(p0Decks.userId, player.id))).toEqual([]);
+    expect(await db.select().from(p0ProfileSnapshots).where(eq(p0ProfileSnapshots.userId, player.id))).toEqual([]);
+    expect(await db.select().from(p0Battles).where(eq(p0Battles.humanId, player.id))).toEqual([]);
+    expect(await db.select().from(p0MinigameResults).where(eq(p0MinigameResults.userId, player.id))).toEqual([]);
+    expect(await db.select().from(p0Notifications).where(eq(p0Notifications.userId, player.id))).toEqual([]);
+    expect(await db.select().from(p0Notifications).where(eq(p0Notifications.userId, other.id))).toHaveLength(1);
+    // The other player's open battle goes on, without the name.
+    const after = await getBattle(other.id, theirs.id);
+    expect(after.opponent.name).toBe(DEPARTED_OPPONENT);
+    expect(after.view.opponent.name).toBe(DEPARTED_OPPONENT);
+    const [kept] = await db.select().from(p0Battles).where(eq(p0Battles.id, theirs.id));
+    expect(kept.opponentUserId).toBeNull();
+    expect(JSON.stringify(kept)).not.toContain(player.username);
   });
 
   it("works for an account with no data at all, and a missing email is an error", async () => {

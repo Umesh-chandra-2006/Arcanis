@@ -2,8 +2,10 @@
 // scripts/account-deletion.ts. The player is emailed 30, 15 and 7 days before; the daily job then deletes.
 //
 // Deleted: the account, spells (and votes and reviews on them), the player's own reviews, votes, feedback,
-// generation runs, moderation records, referrals, queue, sessions and sign-in tokens.
-// Anonymised: analytics events and provider call logs lose the user id.
+// generation runs, moderation records, referrals, queue, sessions, sign-in tokens, and their decks, stored
+// opponents, battles, minigame results and inbox.
+// Anonymised: analytics events and provider call logs lose the user id; battles other players fought against them
+// lose the user id and the name.
 // Kept: the Spark and rune ledgers, which are append-only (no account row is left to identify the id), and
 // p0_device_grants, which the retention job removes at 12 months so the free Spark is not claimed again sooner.
 // Not touched: files in image storage. Generated art is off (CARD_ART=element), so spells have no per-player art.
@@ -12,13 +14,19 @@ import { requireDb } from "./db";
 import { ENV } from "./_core/env";
 import { sendEmail } from "./providers/email";
 import { SUPPORT_EMAIL } from "../shared/constants";
+import { DEPARTED_OPPONENT } from "./battle/service";
 import {
   p0AnalyticsEvents,
+  p0Battles,
+  p0Decks,
   p0Feedback,
   p0ForgeQueue,
   p0GenerationRuns,
   p0LoginTokens,
+  p0MinigameResults,
   p0ModerationEvents,
+  p0Notifications,
+  p0ProfileSnapshots,
   p0ProviderCalls,
   p0Referrals,
   p0Reviews,
@@ -128,6 +136,22 @@ export async function deleteAccount(email: string, options: { send?: SendMail } 
     await tx.delete(p0Referrals).where(or(eq(p0Referrals.inviterId, user.id), eq(p0Referrals.inviteeId, user.id)));
     await tx.delete(p0Sessions).where(eq(p0Sessions.userId, user.id));
     await tx.delete(p0LoginTokens).where(eq(p0LoginTokens.email, user.email));
+    await tx.delete(p0Decks).where(eq(p0Decks.userId, user.id));
+    await tx.delete(p0ProfileSnapshots).where(eq(p0ProfileSnapshots.userId, user.id));
+    await tx.delete(p0MinigameResults).where(eq(p0MinigameResults.userId, user.id));
+    await tx.delete(p0Battles).where(eq(p0Battles.humanId, user.id));
+    // Other players' inboxes name whoever defeated them.
+    await tx.delete(p0Notifications).where(or(eq(p0Notifications.userId, user.id), sql`JSON_EXTRACT(${p0Notifications.payload}, '$.byUserId') = ${user.id}`));
+    await tx
+      .update(p0Battles)
+      .set({
+        opponentUserId: null,
+        opponentSnapshotId: null,
+        session: sql`JSON_SET(${p0Battles.session}, '$.opponentName', ${DEPARTED_OPPONENT}, '$.state.b.name', ${DEPARTED_OPPONENT})`,
+        // An open battle saved from an older read would put the name back: the version check refuses it.
+        version: sql`${p0Battles.version} + 1`,
+      })
+      .where(eq(p0Battles.opponentUserId, user.id));
     await tx.update(p0AnalyticsEvents).set({ userId: null }).where(eq(p0AnalyticsEvents.userId, user.id));
     await tx.update(p0ProviderCalls).set({ userId: null }).where(eq(p0ProviderCalls.userId, user.id));
     await tx.delete(p0Users).where(eq(p0Users.id, user.id));
