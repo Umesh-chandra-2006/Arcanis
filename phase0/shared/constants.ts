@@ -23,10 +23,12 @@ export const SPARK = {
 export const FEATURES: { refinement: boolean; battles: boolean } = {
   refinement: false,
   /**
-   * Async battles (Phase 1b). On in the battle branch so they can be tested;
-   * off, the Battle page and nav entry are gone and every `battles` route refuses.
+   * Async battles (Phase 1b). Off until the battle release, which needs migration
+   * 0022 on production first. Off, the Battle page and nav entry are gone and every
+   * `battles` route refuses. `BATTLES=1 pnpm dev` turns them on locally; the client
+   * takes the value at build time (`define` in vite.config.ts).
    */
-  battles: true,
+  battles: process.env.BATTLES === "1",
 };
 
 /** Player feedback (v7.7): what a note is about. */

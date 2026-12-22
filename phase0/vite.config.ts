@@ -4,6 +4,8 @@ import path from "node:path";
 import { defineConfig } from "vite";
 
 export default defineConfig({
+  // Read by shared/constants.ts, which the browser also loads.
+  define: { "process.env.BATTLES": JSON.stringify(process.env.BATTLES ?? "") },
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: {
