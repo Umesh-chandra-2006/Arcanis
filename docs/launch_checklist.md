@@ -105,7 +105,7 @@ Do **not** set `TEST_DATABASE_URL`, `MODEL_CHECK_ON_START`, `PORT` (Render provi
 
 Do these in order. Battles are off until step 3, so steps 1 and 2 change nothing for players.
 
-1. [ ] Founder: back up and migrate production. Migration 0022 only adds five new tables.
+1. [ ] Founder: back up and migrate production. Migration 0022 only adds five new tables. The backup was taken and restore-checked on 2026-12-22 (16:36 UTC); if the migration runs on a later day, take a new one first. Still to do: `pnpm db:migrate`, and a copy of the backup off this laptop.
    ```
    cd D:\Arcanis\phase0
    git checkout phase-1b
