@@ -209,7 +209,7 @@ Order matters: A0 to A3 are foundations; A4 onward can overlap where noted.
 
 ---
 
-## Track B: Phase 1b async battles (parked until Track M is done, founder gate 2026-10-15)
+## Track B: Phase 1b async battles (current work: the founder decided on 2026-12-22 to launch with battles)
 
 ### B0 Infrastructure move (2 to 3) (start of 1b; F2, F5)
 - [ ] Provision a new, founder-owned database host (MySQL-compatible keeps Drizzle as is; Postgres means a dialect port, decide then); migrate data from the A1 dump plus a final cutover dump; switch `DATABASE_URL`; verify.
@@ -240,8 +240,9 @@ Order matters: A0 to A3 are foundations; A4 onward can overlap where noted.
 
 ### B6 Battle UI (5)
 - [x] Battle page `/battle`: avatar and deck, lobby, fight, minigame overlays, result, log; feedback phrase pools of 9 per band (`shared/battle-feedback.ts`, verified by a test); avatar selection shows health and mana only. Over tRPC, not Socket.io (the opponent is never online). Behind `FEATURES.battles` (2026-10-11).
-- [ ] **Not clicked through in a browser by anyone.** It type-checks and the server paths are tested; no dev server was started (founder rule). The founder's first battle is the real test.
-- [ ] Guided first battle (onboarding). Screen polish per Master Doc 19: spell art on the buttons, hit and cast animation.
+- [x] Played through in headless Chrome by two new players at once, phone and desktop, on a local database: name, first battle, reload, deck, brawl against each other, inbox, rematch, yield (2026-12-22). The founder's own battle on a real phone is still to come.
+- [x] Guided first battle (`battles.startGuided`, 2026-12-22).
+- [ ] Screen polish per Master Doc 19: spell art on the buttons, hit and cast animation.
 
 ### B7 Persistence and rematch (1.5)
 - [x] Battle records with turn log and Will-band events (`p0_battles`); in-app inbox with a rematch button (`p0_notifications`) (2026-10-11).
@@ -251,7 +252,8 @@ Order matters: A0 to A3 are foundations; A4 onward can overlap where noted.
 - [x] Harness battle simulation (`pnpm harness:battles`): win rates by category, cast type, element, tier, avatar, playstyle and terrain; Will band dwell time per avatar. First report in `tools/balance-harness/reports/` (2026-10-11).
 - [x] Will leakage tests on every battle payload (engine fuzz, service test).
 - [x] First tuning pass: Will cost scale 0.6 in battle (Broken turns fell from about 40% to about 1%, turn-limit endings from 20% to 9%); Defense, Debuff and Buff strength and duration raised.
-- [ ] Second pass: Defense (14%), Environmental (19%), Regen (24%) and Trap (36%) are still outside 40 to 60. Strain descriptor cut points not revisited.
+- [x] Second pass (2026-12-22): measured by "worth bringing", every category and cast type averages 40 to 56%. Single cells still outside: Instant and Trap forms of Regen, Environmental and Physical (32 to 38%), Continuous Drain (65%), Defense trap (63%).
+- [ ] Founder: battle length (about 3 turns each with attack decks; all health x1.5 gives about 5). Strain descriptor cut points not revisited.
 
 ### A17 UI port from `arcanis-ui` (after A12, before A16)
 - [x] Ported the `arcanis-ui` system into `phase0/client`: tokens and panels (already shared), app shell (sidebar, mobile drawer, page transitions) with Phase 1a nav only (no Tower, Quests, Circle or XP from the prototype), `Page` frame, the design's spell card (name and flavor only on the face, tier by ornament not colour, accent from the art), gold "A" favicon. The prototype's icons were generic template assets and were not used. (2026-10-10)
@@ -267,5 +269,7 @@ Order matters: A0 to A3 are foundations; A4 onward can overlap where noted.
 - [x] Founder (2026-10-11): ascension is paid in Refinement Runes, starting value 5. Circles are settled (founder, 2026-10-11): Advanced from Circle 4, Mega from Circle 6.
 
 ### B9 Battle release (1)
-- [ ] Re-enable Trap and Charged in creation; battle analytics events; full Gate 1 tracking.
+- [x] Trap and Charged in creation while battles are on; `battle_started` and `battle_finished` events (2026-12-22).
+- [ ] Full Gate 1 tracking on `/admin/metrics`.
+- [ ] Release: founder backs up production and runs migration 0022, then `FEATURES.battles` goes on by default, `phase-1b` merges into `main`, and the "last updated" date of the privacy page is set to that day.
 - **Done when:** all Build Plan v2.1 DoD items (1a and 1b) pass. Phase 1 complete.

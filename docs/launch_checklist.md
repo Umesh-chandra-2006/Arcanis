@@ -101,6 +101,24 @@ Do **not** set `TEST_DATABASE_URL`, `MODEL_CHECK_ON_START`, `PORT` (Render provi
 - [ ] Invite a small cohort (10 to 30 people). Watch `/admin/metrics` and `pnpm cost-report --days 1` daily for a week: quota errors, refunds, 2c rate, moderation queue.
 - [ ] Then open it up. Record the Gate 1a evaluation date (4 to 6 weeks after opening) in `PROGRESS.md`.
 
+## Battle release (2026-12-22)
+
+Do these in order. Battles are off until step 3, so steps 1 and 2 change nothing for players.
+
+1. [ ] Founder: back up and migrate production. Migration 0022 only adds five new tables.
+   ```
+   cd D:\Arcanis\phase0
+   git checkout phase-1b
+   pnpm db:backup
+   pnpm db:restore-check
+   pnpm db:migrate
+   ```
+2. [ ] Founder: set `ORIGIN_SECRET` (one long random value) on Vercel, redeploy, then set the same value on Render. Point the cron-job.org ping at `https://arcanis-jpm1.onrender.com/health/ready`, every 10 minutes, with failure emails on.
+3. [ ] Switch `FEATURES.battles` on by default, set the date in `client/src/lib/legal.ts`, merge `phase-1b` into `main`, wait for CI and both deploys.
+4. [ ] Founder: on a real phone, with a new email: sign up, forge a spell, fight the first battle, save a deck, start an Open Brawl.
+
+To close battles again: set `FEATURES.battles` to false and deploy. The tables can stay.
+
 ## Rollback
 
 - Code: redeploy the previous commit on Render and Vercel.

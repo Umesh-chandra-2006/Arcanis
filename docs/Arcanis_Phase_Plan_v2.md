@@ -1,7 +1,15 @@
-# Arcanis: Phase Plan v2.5
+# Arcanis: Phase Plan v2.6
 
-**Companion to: Arcanis Master Documentation v7.9 (the bible)**
+**Companion to: Arcanis Master Documentation v7.11 (the bible)**
 **Status:** Commercial product. Supersedes the build order in the old Phased Build Plan v1.0 and Section 24 of Master Doc v6.0. File name keeps "v2" so links stay stable.
+
+## What changed in v2.6 (2026-12-22)
+
+Founder decision (Master Doc v7.11): **the launch includes battles.** Phase 1a stays live and unadvertised, Phase 1b is finished and released first, and then the cohort is invited to the whole game. This replaces the 2026-10-15 gate that put marketing and the creation launch first.
+
+- **Gates:** the numbers do not change. Because players will meet creation and battles together, Gate 1a can no longer be read alone; the full Gate 1 applies from the first invited cohort. Founder to confirm.
+- **Refinement stays off** at this launch (it was planned to open with battles). It remains task B10.
+- **Moving images to Cloudflare R2 (B0)** does not hold up the launch.
 
 ## What changed in v2.5 (2026-11-03)
 

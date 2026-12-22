@@ -1,7 +1,19 @@
-# Arcanis: Phase 1 Build Plan v2.9
+# Arcanis: Phase 1 Build Plan v2.10
 
-**Agent-facing implementation document. Companion to Master Documentation v7.9 (the bible) and Phase Plan v2.5.**
+**Agent-facing implementation document. Companion to Master Documentation v7.11 (the bible) and Phase Plan v2.6.**
 **Supersedes:** Phased Build Plan v1.0. File name keeps "v2" so links stay stable.
+
+## What changed in v2.10 (2026-12-22)
+
+Launch with battles (Master Doc v7.11). Battles need migration 0022.
+
+- **Switch:** `FEATURES.battles` is off. `BATTLES=1 pnpm dev` turns battles on locally; `vite.config.ts` bakes the same value into the client. The release sets the default to on, after migration 0022 has run on production.
+- **Battle service:** `startBattle` locks the player's row, so two taps open one battle. A read that loses a race to settle a timer reads again. Matchmaking and rematches skip banned and deleted owners and drop spells taken down since the deck was saved. `BATTLE.deckTiers` limits decks to Basic. `publicName` keeps email-made names away from opponents. `battles.startGuided` builds the starter deck and opens the first battle.
+- **Account deletion** removes decks, stored opponents, battles, minigame results and inbox, and takes the name out of battles other players fought.
+- **Balance (Section 11):** `pnpm harness:battles` reports "Worth bringing", and definition of done item 8 reads that table: the average of each category and each cast type inside 40 to 60. New tunables in `server/battle/config.ts`: `trap.power`, `trap.shieldTurns`, `interruption.thresholdScale`, `effects.drainScale`. The pilot shields before it is hurt and does not repeat an effect that is already up.
+- **Creation:** `castType` accepts Trap and Charged while battles are on (B9).
+- **Creation payment:** the spell, its Spark commit and its rune are written in one transaction (`savePaidSpell`).
+- **Operations:** `/health/ready` answers 503 when the database does not answer; point the uptime monitor at it. `/health` stays as it was for Render. `ORIGIN_SECRET` (Vercel first, then Render) lets the API recognise requests that came through Vercel. A session check that cannot reach the database is an error, not "signed out", and the client shows a "waking up" bar and tries again.
 
 ## What changed in v2.9 (2026-11-03)
 

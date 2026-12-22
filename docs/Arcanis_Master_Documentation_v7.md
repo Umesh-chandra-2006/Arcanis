@@ -1,12 +1,32 @@
 __ARCANIS__
 
 Game Design Document, Master Reference
-*Complete Vision Blueprint | Version 7.10*
+*Complete Vision Blueprint | Version 7.11*
 
 Author: Umesh Chandra Tirumani
 Status: Architecture Complete | Phase 1 in progress | **Commercial Product**
 
-*Formerly "Magic Spar." Renamed to Arcanis. Version 7.10 supersedes all prior versions, including v7.9, v7.8, v7.7, v7.6, v7.5, v7.4, v7.3, v7.2, v7.1, v7.0 and v6.0. This is the authoritative reference document ("the bible") for the project. The file name keeps "v7" so links stay stable.*
+*Formerly "Magic Spar." Renamed to Arcanis. Version 7.11 supersedes all prior versions, including v7.10, v7.9, v7.8, v7.7, v7.6, v7.5, v7.4, v7.3, v7.2, v7.1, v7.0 and v6.0. This is the authoritative reference document ("the bible") for the project. The file name keeps "v7" so links stay stable.*
+
+---
+
+## VERSION 7.11, WHAT CHANGED FROM v7.10 (2026-12-22)
+
+Founder decision: **the launch includes battles.** The public launch waits for the battle release instead of coming before it.
+
+What was built for it, with the rules it settles. Each item marked **confirm** is a starting value or a reading of this document that Claude chose; it holds until the founder changes it.
+
+- **Decks hold Basic spells only, for now (Sections 6.1, 11; confirm).** Section 6.1 opens Advanced at Circle 4 and Mega at Circle 6. Circles are not built, so every player counts as Circle 1. Without this, a Mega base spell (141 to 200 damage) ends a battle against 100 health on its first cast.
+- **Slow spells are harder to break in battle (Section 5.2; confirm).** The interruption thresholds in Section 5.2 are multiplied by 1.8 in battle. At the written values a Basic slow spell breaks above about 19 damage while every Basic attack deals 25 to 40, so Charged and Channeled spells almost never landed.
+- **Will costs in battle are multiplied by 0.6 (Section 2.1; confirm).** In force since 2026-10-11, recorded here for the first time. At the written costs a default avatar spent about 40% of its turns Broken.
+- **Balance by "worth bringing" (Section 11).** A kind of spell is balanced when a deck that brings two of it wins 40 to 60% of battles against a deck of plain attacks. Every category and every cast type is inside that range. The older measure counted a spell only for the side that cast it, which misjudges anything cast when losing.
+- **A battle ends when neither mage can cast again (Section 11.6).** Mana does not return by itself, so two spent mages could only pass until the turn limit. The side with the larger share of health left wins, as at the turn limit.
+- **The first battle (Section 18.2, steps 4 to 6).** The mage name is asked before the first deck is stored, because opponents see it. A player who has not chosen one appears as "A nameless mage", never under the name made from their email address. The first deck is built from the player's newest spells and the base spells; the player moves first; the training construct starts at 85 health in plain sight.
+- **Trap and Charged spells can be forged when battles open** (they were held back for the creation launch).
+- **What other players see.** Saving a deck lets other players be matched against it. They see the mage name and the names and effects of its spells, including spells not shown in the Codex. The privacy page says so.
+- **Unchanged:** refinement stays off, the free Spark rules, Will is never shown or explained.
+
+**Open for the founder: battles are short.** With attack decks and the health in Section 13, a battle lasts about 6 turns, 3 for each side. Multiplying all health by 1.5 makes it about 10 and keeps the balance. Not changed, because Section 13 states those numbers.
 
 ---
 
@@ -456,6 +476,8 @@ Every Charged, Continuous, and Channeled spell has an `interruption_threshold` s
 | Advanced | 25-40 damage |
 | Mega | 40-60 damage |
 
+*v7.11: in battle these are multiplied by 1.8 (a tunable, `interruption.thresholdScale`).*
+
 ### Interruption Consequences
 
 - Charged spell interrupted: charge is lost entirely. Must restart next turn. Will penalty 5-15 depending on tier.
@@ -894,6 +916,8 @@ Live, truly real-time PvP is **not abandoned, it is sequenced correctly.** Once 
 - If opponent action triggers interruption threshold on caster's active Continuous/Channeled/Charged spell: interruption resolves.
 - HP/MP/Will updated. Summon actions resolve if active. Win condition checked.
 
+*v7.11: the battle also ends as soon as neither side can cast and nothing is still working; the larger share of health left wins. Until Circles exist, a deck holds Basic spells only.*
+
 ## 11.7 Animus Ranks
 
 | Rank | Name |
@@ -1151,7 +1175,7 @@ The onboarding flow is rebuilt around one non-negotiable rule: **the funnel is n
 | 3b. Welcome (v7.5, moved here in v7.8, v7.10) | Once the player has a spell and either moves on from the card or first presses a share button on it: one dialog that cannot be skipped. Choose a password (required unless already set in the profile), mage name (optional, but required when a share opened the dialog; not asked if already chosen) and update emails (optional). | Password field, name field, updates checkbox. |
 | 4. Name your mage | Single text input, for a name that is needed and was not given in the welcome (a review by a player with no spell yet, a share by an older account, first battle). | Name field only. |
 | 5. Avatar selection | Asked the first time the player enters battle. | HP, MP, affinity bonus. Will is never shown here (v7.2, resolved in favor of Section 2.1; v7.0 listed it as a visible stat). |
-| 6. First guided battle | System battle (rule-based) on Neutral Grounds, using a small starter deck plus the player's own spells. | HP/MP bars, spell grid, timer. No XP bars, no Will, no proficiency. |
+| 6. First guided battle | System battle (rule-based) on Neutral Grounds, using a small starter deck plus the player's own spells. v7.11: the player moves first, the construct starts at 85 health, and one tip shows at a time. | HP/MP bars, spell grid, timer. No XP bars, no Will, no proficiency. |
 | 7. Home screen unlock | All pages accessible | All pages available in the current phase. The Tower tooltip ("The Tower does not accept visitors without proven spells.") appears only once the Tower ships. |
 
 **Critical (unchanged):** Will is NEVER explained anywhere in the UI. No tooltip. No tutorial. No documentation.
