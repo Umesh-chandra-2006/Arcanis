@@ -113,7 +113,8 @@ describeDb("battles", () => {
     const theirs = await addSpell(other.id);
     const researching = await addSpell(me.id, { researchReadyAt: new Date(Date.now() + 3_600_000) });
     const removed = await addSpell(me.id, { removedAt: new Date() });
-    const [base] = await (await getDb())!.select().from(p0Spells).where(and(eq(p0Spells.isPlatformSpell, true), eq(p0Spells.isPublic, true))).limit(1);
+    // Its own base spell, so the test does not need a seeded database (CI starts empty).
+    const base = await addSpell(other.id, { isPlatformSpell: true });
 
     expect(await getDeck(me.id)).toBeNull();
     await expect(saveDeck(me.id, { spellIds: mine.slice(0, 2), avatar: "ashen" })).rejects.toThrow(/3 to 6/);
@@ -121,8 +122,8 @@ describeDb("battles", () => {
     for (const bad of [theirs, researching, removed, "no-such-spell"]) {
       await expect(saveDeck(me.id, { spellIds: [...mine, bad], avatar: "ashen" })).rejects.toThrow(/cannot go in your deck/);
     }
-    await saveDeck(me.id, { spellIds: [...mine, base.id], avatar: "galeborn" });
-    expect(await getDeck(me.id)).toEqual({ spellIds: [...mine, base.id], avatar: "galeborn" });
+    await saveDeck(me.id, { spellIds: [...mine, base], avatar: "galeborn" });
+    expect(await getDeck(me.id)).toEqual({ spellIds: [...mine, base], avatar: "galeborn" });
     await saveDeck(me.id, { spellIds: mine, avatar: "ashen" });
     const snapshots = await (await getDb())!.select().from(p0ProfileSnapshots).where(eq(p0ProfileSnapshots.userId, me.id));
     expect(snapshots).toHaveLength(2);
