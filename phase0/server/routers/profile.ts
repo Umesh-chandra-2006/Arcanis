@@ -13,6 +13,7 @@ import type { TrpcContext } from "../_core/context";
 import { trackEvent } from "../analytics";
 import { getSparkBalance, recentSparkEntries, weekStartUtc } from "../spark";
 import { ensureReferralCode } from "../referrals";
+import { limitAiCheck } from "../ai-check-limits";
 
 export const MageNameSchema = z
   .string()
@@ -25,6 +26,11 @@ export const MageNameSchema = z
 async function saveName(userId: number, raw: string): Promise<string> {
   const name = raw.replace(/\s+/g, " ");
   if (containsProfanity(name)) throw new TRPCError({ code: "BAD_REQUEST", message: "Pick another name." });
+  // A taken name is refused before the moderation call, so trying names that exist costs no check.
+  const db = requireDb();
+  const [taken] = await db.select({ id: p0Users.id }).from(p0Users).where(and(eq(p0Users.username, name), ne(p0Users.id, userId))).limit(1);
+  if (taken) throw new TRPCError({ code: "CONFLICT", message: "That name is taken." });
+  await limitAiCheck("name", userId);
   try {
     const decision = await moderate({ userId }, "review", [{ type: "text", text: name }]);
     if (decision.verdict !== "pass") throw new TRPCError({ code: "BAD_REQUEST", message: "Pick another name." });
@@ -32,9 +38,6 @@ async function saveName(userId: number, raw: string): Promise<string> {
     if (error instanceof TRPCError) throw error;
     throw new TRPCError({ code: "SERVICE_UNAVAILABLE", message: "Names can't be checked right now. Try again soon." });
   }
-  const db = requireDb();
-  const [taken] = await db.select({ id: p0Users.id }).from(p0Users).where(and(eq(p0Users.username, name), ne(p0Users.id, userId))).limit(1);
-  if (taken) throw new TRPCError({ code: "CONFLICT", message: "That name is taken." });
   try {
     await db.update(p0Users).set({ username: name, nameChosen: true }).where(eq(p0Users.id, userId));
   } catch {
