@@ -7,6 +7,7 @@ import {
   commitSpark,
   getSparkBalance,
   grantSignupSpark,
+  GRANTS_PER_SIGNATURE,
   grantSpark,
   ipPrefix,
   refundSpark,
@@ -58,13 +59,22 @@ describeDb("spark ledger", () => {
     expect((await getSparkBalance(b.id, now())).balance).toBe(0);
   });
 
-  it("blocks a second device on the same network with the same fingerprint", async () => {
-    const a = await createTestUser();
-    const b = await createTestUser();
+  it("gives friends with the same phone on the same network their Spark, up to a limit", async () => {
     const fp = nanoid(32).replace(/[^a-f0-9]/gi, "a").toLowerCase();
-    await grantSignupSpark(a.id, { deviceId: nanoid(32), fingerprint: fp, ip: "198.51.100.10" });
-    const second = await grantSignupSpark(b.id, { deviceId: nanoid(32), fingerprint: fp, ip: "198.51.100.99" });
-    expect(second.granted).toBe(false);
+    const granted: boolean[] = [];
+    for (let i = 0; i <= GRANTS_PER_SIGNATURE; i++) {
+      const friend = await createTestUser();
+      granted.push((await grantSignupSpark(friend.id, { deviceId: nanoid(32), fingerprint: fp, ip: `198.51.100.${i + 1}` })).granted);
+    }
+    expect(granted.slice(0, GRANTS_PER_SIGNATURE).every(Boolean)).toBe(true);
+    expect(granted[GRANTS_PER_SIGNATURE]).toBe(false);
+  });
+
+  it("gives every friend a grant when they sign up at the same moment", async () => {
+    const fp = nanoid(32).replace(/[^a-f0-9]/gi, "a").toLowerCase();
+    const friends = await Promise.all(Array.from({ length: 6 }, () => createTestUser()));
+    const results = await Promise.all(friends.map((f) => grantSignupSpark(f.id, { deviceId: nanoid(32), fingerprint: fp, ip: "198.51.101.1" })));
+    expect(results.every((r) => r.granted)).toBe(true);
   });
 
   it("parallel creates never overspend", async () => {

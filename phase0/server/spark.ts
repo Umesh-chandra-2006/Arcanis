@@ -115,12 +115,34 @@ export interface SparkBalance {
   totalSpent: number;
 }
 
-/** Current balance; grants the weekly allowance first if it is due. */
+/** Gives back a spend left pending by a run that crashed or was cut off by a restart. */
+async function releaseStaleSpends(tx: Tx, userId: number, now: Date): Promise<void> {
+  await tx
+    .update(p0SparkLedger)
+    .set({ status: "reversed", note: "stale reservation released", updatedAt: sql`CURRENT_TIMESTAMP(3)` })
+    .where(
+      and(
+        eq(p0SparkLedger.userId, userId),
+        eq(p0SparkLedger.status, "pending"),
+        eq(p0SparkLedger.type, "spend_creation"),
+        lt(p0SparkLedger.createdAt, new Date(now.getTime() - STALE_RESERVATION_MS))
+      )
+    );
+}
+
+/**
+ * Current balance; grants the weekly allowance first if it is due. A stale spend
+ * is released here too, not only by the next reserve: a player whose last Spark
+ * was in a run cut off by a restart sees 0, the Lab closes its Forge button at 0,
+ * and so the reserve that would have given it back could never happen.
+ */
 export async function getSparkBalance(userId: number, now = new Date()): Promise<SparkBalance> {
   const db = requireDb();
   await sparkTx(async (tx) => {
     const user = await lockUser(tx, userId);
-    if (user) await applyWeeklyAllowance(tx, userId, user.createdAt, now);
+    if (!user) return;
+    await releaseStaleSpends(tx, userId, now);
+    await applyWeeklyAllowance(tx, userId, user.createdAt, now);
   });
   const rows = await db
     .select({ amount: p0SparkLedger.amount, status: p0SparkLedger.status })
@@ -152,17 +174,7 @@ export async function reserveSpark(userId: number, runId: string, now = new Date
     if (!user) return { ok: false, reason: "no_user", balance: 0 };
     await applyWeeklyAllowance(tx, userId, user.createdAt, now);
     // A spend left pending by a crashed run is released, never kept.
-    await tx
-      .update(p0SparkLedger)
-      .set({ status: "reversed", note: "stale reservation released", updatedAt: sql`CURRENT_TIMESTAMP(3)` })
-      .where(
-        and(
-          eq(p0SparkLedger.userId, userId),
-          eq(p0SparkLedger.status, "pending"),
-          eq(p0SparkLedger.type, "spend_creation"),
-          lt(p0SparkLedger.createdAt, new Date(now.getTime() - STALE_RESERVATION_MS))
-        )
-      );
+    await releaseStaleSpends(tx, userId, now);
     const balance = await balanceIn(tx, userId);
     if (balance < SPARK.creationCost) return { ok: false, reason: "insufficient_funds", balance };
     const entryId = await insertEntry(tx, {
@@ -217,9 +229,20 @@ export interface DeviceSignals {
 }
 
 /**
+ * How many accounts one browser signature may start with free Spark on one
+ * network. Not one: a signature is not a person. Every iPhone of a model sends
+ * the same one, and so do Android phones of a model (Chrome no longer tells
+ * their name), so on a campus or hostel network the second friend to sign up
+ * was told "You're out of Spark" on the first screen, and the invite that
+ * brought them was refused as the inviter's own device. The device cookie is
+ * still strictly once, and every account needs its own emailed code.
+ */
+export const GRANTS_PER_SIGNATURE = 10;
+
+/**
  * First free Spark grant, once per device (CLAUDE.md "Identity", F7). Denied
- * when the device cookie is missing or already granted, or when the same
- * fingerprint was granted from the same network.
+ * when the device cookie is missing or already granted, or when too many
+ * accounts with the same signature were granted from the same network.
  */
 export async function grantSignupSpark(
   userId: number,
@@ -227,12 +250,16 @@ export async function grantSignupSpark(
 ): Promise<{ granted: boolean; reason?: "no_device" | "device_used" | "already_granted" }> {
   if (!device.deviceId) return { granted: false, reason: "no_device" };
   const prefix = ipPrefix(device.ip);
-  const keys = [`did:${device.deviceId}`];
-  if (device.fingerprint && prefix) keys.push(`fp:${device.fingerprint}:${prefix}`);
+  const didKey = `did:${device.deviceId}`;
+  const signature = device.fingerprint && prefix ? `fp:${device.fingerprint}:${prefix}` : null;
+  // The first place keeps the plain key, which rows from before this rule hold.
+  const places = signature ? Array.from({ length: GRANTS_PER_SIGNATURE }, (_, i) => (i === 0 ? signature : `${signature}#${i + 1}`)) : [];
   return sparkTx(async (tx) => {
     await lockUser(tx, userId);
-    const used = await tx.select({ key: p0DeviceGrants.deviceKey }).from(p0DeviceGrants).where(inArray(p0DeviceGrants.deviceKey, keys));
-    if (used.length) return { granted: false, reason: "device_used" as const };
+    const rows = await tx.select({ key: p0DeviceGrants.deviceKey }).from(p0DeviceGrants).where(inArray(p0DeviceGrants.deviceKey, [didKey, ...places]));
+    const used = new Set(rows.map((row) => row.key));
+    const free = places.filter((key) => !used.has(key));
+    if (used.has(didKey) || (signature && !free.length)) return { granted: false, reason: "device_used" as const };
     try {
       await insertEntry(tx, {
         userId,
@@ -245,8 +272,15 @@ export async function grantSignupSpark(
       if (isDuplicateKey(error)) return { granted: false, reason: "already_granted" as const };
       throw error;
     }
-    for (const deviceKey of keys) {
-      await tx.insert(p0DeviceGrants).values({ deviceKey, userId, ipPrefix: prefix });
+    await tx.insert(p0DeviceGrants).values({ deviceKey: didKey, userId, ipPrefix: prefix });
+    // Two friends signing up in the same second can want the same place: the loser takes the next one.
+    for (const deviceKey of free) {
+      try {
+        await tx.insert(p0DeviceGrants).values({ deviceKey, userId, ipPrefix: prefix });
+        break;
+      } catch (error) {
+        if (!isDuplicateKey(error)) throw error;
+      }
     }
     return { granted: true };
   });
