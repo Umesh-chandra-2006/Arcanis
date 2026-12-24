@@ -10,6 +10,9 @@ import { generateImage } from "./providers/image";
 import type { CallContext, ImageRequest, ImageResult, ModerationInput, TextRequest, TextResult } from "../shared/providers";
 import { LLMSpellIdentitySchema, SpellCreationInputSchema, type LLMSpellIdentity, type SpellCreationInput } from "../shared/validation";
 import { containsProfanity } from "../shared/profanity";
+import { cleanLine, cleanText, containsLink } from "../shared/clean-text";
+import { failedForgesReached, FORGE_SLIPPING_MESSAGE } from "./failed-forges";
+import { earlierAnswer, idForRequest, isDuplicateKey } from "./forge-replay";
 import { allocationPromptFields, computeBudgetSpec, enforceAllocation, type BudgetSpec, type EnforcementResult } from "../shared/power-budget";
 import { CREATION_ENABLED } from "../shared/taxonomy";
 import { toPublicSpell, type PublicSpell } from "../shared/spell-view";
@@ -28,8 +31,10 @@ export type CreationErrorCode =
   | "invalid_input"
   | "restricted"
   | "forge_cooling"
+  | "too_many_failures"
   | "no_spark"
   | "input_rejected"
+  | "still_forging"
   | "generation_failed";
 
 export interface SpellCreationResult {
@@ -363,7 +368,9 @@ export async function generateVerifiedIdentity(
       const schema = LLMSpellIdentitySchema.safeParse(JSON.parse(stripFences(response.text)));
       if (!schema.success) throw new Error(schema.error.issues[0]?.message ?? "schema");
       // Models like to wrap the lore line in quotation marks; the card adds its own.
-      identity = { ...schema.data, lore_line: schema.data.lore_line.replace(/^[\s"'‘’“”]+|[\s"'‘’“”]+$/g, "") };
+      const lore = cleanLine(schema.data.lore_line).replace(/^[\s"'‘’“”]+|[\s"'‘’“”]+$/g, "");
+      if (!lore) throw new Error("lore_line is blank");
+      identity = { ...schema.data, flavor_text: cleanText(schema.data.flavor_text), lore_line: lore };
     } catch (error) {
       trace.steps.push({ step: "layer2a_schema", attempt, error: String(error).slice(0, 200) });
       feedback = "the JSON was invalid or missing fields";
@@ -375,6 +382,13 @@ export async function generateVerifiedIdentity(
       trace.steps.push({ step: "layer2a_text", attempt, reason: "profanity" });
       feedback = "the text used offensive language";
       lastReason = "text_profanity";
+      continue;
+    }
+    // Shown to everyone, so a player cannot use the forge to publish an address.
+    if (containsLink(`${identity.flavor_text}\n${identity.lore_line}`)) {
+      trace.steps.push({ step: "layer2a_text", attempt, reason: "link" });
+      feedback = "the text held a web address or contact detail; leave it out";
+      lastReason = "text_link";
       continue;
     }
 
@@ -446,7 +460,7 @@ export async function generateVerifiedIdentity(
 export async function createSpell(
   userId: number,
   input: unknown,
-  options: { deps?: Partial<PipelineDeps>; sessionId?: string | null } = {}
+  options: { deps?: Partial<PipelineDeps>; sessionId?: string | null; requestId?: string } = {}
 ): Promise<SpellCreationResult> {
   const deps: PipelineDeps = { ...defaultDeps, ...options.deps };
   const parsed = SpellCreationInputSchema.safeParse(input);
@@ -462,19 +476,42 @@ export async function createSpell(
     return { success: false, code: "restricted", error: VALIDATION_MESSAGES.ACCOUNT_RESTRICTED };
   }
 
+  // The same press arriving again gets the first one's answer, and pays nothing.
+  const runId = options.requestId ? idForRequest(userId, options.requestId) : nanoid(36);
+  if (options.requestId) {
+    const earlier = await earlierAnswer(userId, runId, deps.sleep);
+    if (earlier) return earlier;
+  }
+
+  // A failed forge gives the Spark back, so Spark alone does not bound a player who keeps making it fail.
+  if (await failedForgesReached(userId)) {
+    return { success: false, code: "too_many_failures", error: FORGE_SLIPPING_MESSAGE };
+  }
+
   if (await checkBreaker({ userId, sessionId: options.sessionId })) {
     return { success: false, code: "forge_cooling", error: FORGE_COOLING_MESSAGE };
   }
 
-  const runId = nanoid(36);
-  const spend = await reserveSpark(userId, runId, now);
+  // The run is opened before the Spark is touched: its primary key decides which of two equal requests forges.
+  try {
+    await db.insert(p0GenerationRuns).values({ id: runId, userId });
+  } catch (error) {
+    const earlier = isDuplicateKey(error) ? await earlierAnswer(userId, runId, deps.sleep) : null;
+    if (earlier) return earlier;
+    throw error;
+  }
+  const spend = await reserveSpark(userId, runId, now).catch(async (error) => {
+    await db.delete(p0GenerationRuns).where(eq(p0GenerationRuns.id, runId)).catch(() => {});
+    throw error;
+  });
   if (!spend.ok) {
+    // Nothing was generated, so it was never a run.
+    await db.delete(p0GenerationRuns).where(eq(p0GenerationRuns.id, runId));
     return { success: false, code: "no_spark", error: VALIDATION_MESSAGES.NO_SPARKS, sparkBalance: spend.balance };
   }
   const ids = { userId, runId };
   const trace: Trace = { steps: [] };
   const flags: RunFlags = { layer2aClamped: false, layer2aFallback: false, layer2bFlagged: false, layer2cFired: false };
-  await db.insert(p0GenerationRuns).values({ id: runId, userId });
 
   const refund = async (reason: string, code: CreationErrorCode = "generation_failed", error: string = VALIDATION_MESSAGES.GENERATION_FAILED) => {
     await refundSpark(spend.entryId);

@@ -47,6 +47,18 @@ const FORGE_STEPS = [
   "Sealing the card…",
 ];
 
+/** Waits between tries when the connection drops while the forge works. */
+const RECONNECT_WAITS_MS = [1500, 4000, 8000];
+const CONNECTION_LOST =
+  "The connection dropped. If the forge finished, your spell is in your Spellbook. Pressing Forge Spell again for the same design never spends a second Spark.";
+
+function newRequestId(): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** The server never answered: no signal, or a proxy gave up. An answer from the API, even a refusal, always carries data. */
+const isLostConnection = (error: any) => !error?.data;
+
 /**
  * The element and category of a design that began as a landing page example.
  * Read from this browser's storage, so only values the form offers are taken.
@@ -85,6 +97,9 @@ export default function Create() {
   const [zeroShown, setZeroShown] = useState(false);
   const trackEvent = trpc.analytics.track.useMutation();
   const utils = trpc.useUtils();
+  /** The last press that got no answer. The same design pressed again is the same press. */
+  const unanswered = useRef<{ design: string; requestId: string } | null>(null);
+  const [reconnecting, setReconnecting] = useState(false);
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -167,13 +182,23 @@ export default function Create() {
     setStepIndex(0);
 
     try {
-      const result = await createSpell.mutateAsync({
-        name: name.trim(),
-        element: element as Element,
-        category: category as CreationCategory,
-        castType: "Instant",
-        description: description.trim(),
-      });
+      const design = { name: name.trim(), element: element as Element, category: category as CreationCategory, castType: "Instant" as const, description: description.trim() };
+      const key = JSON.stringify(design);
+      const requestId = unanswered.current?.design === key ? unanswered.current.requestId : newRequestId();
+      unanswered.current = { design: key, requestId };
+      const ask = async () => {
+        for (let attempt = 0; ; attempt++) {
+          try {
+            return await createSpell.mutateAsync({ ...design, requestId });
+          } catch (error) {
+            if (!isLostConnection(error) || attempt >= RECONNECT_WAITS_MS.length) throw error;
+            setReconnecting(true);
+            await new Promise((resolve) => setTimeout(resolve, RECONNECT_WAITS_MS[attempt]));
+          }
+        }
+      };
+      const result = await ask();
+      if (result.code !== "still_forging") unanswered.current = null;
 
       // The player may have left the Lab while the forge worked. The outcome is
       // then told by a toast, wherever they are, instead of on this page.
@@ -218,7 +243,16 @@ export default function Create() {
       }
     } catch (error: any) {
       setPhase("form");
-      toast.error(error?.message ?? "The forge is busy. Please try again.");
+      if (isLostConnection(error)) {
+        void utils.spells.sparkBalance.invalidate();
+        void utils.spells.mySpells.invalidate();
+        toast.error(CONNECTION_LOST, { duration: 15_000 });
+      } else {
+        unanswered.current = null;
+        toast.error(error?.message ?? "The forge is busy. Please try again.");
+      }
+    } finally {
+      setReconnecting(false);
     }
   };
 
@@ -286,7 +320,7 @@ export default function Create() {
                             setCategory(example.category);
                             setDescription(example.description);
                           }}
-                          className="flex items-center gap-1.5 rounded-full border border-border px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:border-primary/50 hover:text-primary"
+                          className="flex min-h-9 items-center gap-1.5 rounded-full border border-border px-3 text-xs text-muted-foreground transition-colors hover:border-primary/50 hover:text-primary"
                         >
                           <ElementIcon element={example.element} size={12} />
                           {example.name}
@@ -310,7 +344,7 @@ export default function Create() {
                     <div className="space-y-2">
                       <Label>Element</Label>
                       <Select value={element} onValueChange={setElement}>
-                        <SelectTrigger className="w-full">
+                        <SelectTrigger className="w-full" aria-label="Element">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -329,7 +363,7 @@ export default function Create() {
                     <div className="space-y-2">
                       <Label>Category</Label>
                       <Select value={category} onValueChange={setCategory}>
-                        <SelectTrigger className="w-full">
+                        <SelectTrigger className="w-full" aria-label="Category">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -345,7 +379,7 @@ export default function Create() {
                     <div className="space-y-2">
                       <Label>Cast Type</Label>
                       <Select value="Instant" disabled>
-                        <SelectTrigger className="w-full">
+                        <SelectTrigger className="w-full" aria-label="Cast type">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -405,13 +439,13 @@ export default function Create() {
                 <h2 className="font-serif text-2xl font-semibold">Forging your spell…</h2>
                 <AnimatePresence mode="wait">
                   <motion.p
-                    key={stepIndex}
+                    key={reconnecting ? "reconnecting" : stepIndex}
                     initial={{ opacity: 0, y: 4 }}
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: -4 }}
                     className="mt-2 text-sm text-muted-foreground"
                   >
-                    {FORGE_STEPS[stepIndex]}
+                    {reconnecting ? "The connection dropped. Asking the forge again…" : FORGE_STEPS[stepIndex]}
                   </motion.p>
                 </AnimatePresence>
               </div>

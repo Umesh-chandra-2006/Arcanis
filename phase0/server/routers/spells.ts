@@ -42,8 +42,9 @@ function isDuplicateShareOpen(ip: string, spellId: string): boolean {
 
 export const spellsRouter = router({
   create: protectedProcedure
-    .input(SpellCreationInputSchema)
-    .mutation(async ({ ctx, input }) => {
+    // requestId: a random id for one press of the button, so a request that arrives twice forges once.
+    .input(SpellCreationInputSchema.extend({ requestId: z.string().regex(/^[A-Za-z0-9_-]{16,64}$/).optional() }))
+    .mutation(async ({ ctx, input: { requestId, ...input } }) => {
       await trackEvent({
         eventType: "creation_started",
         userId: ctx.user.id,
@@ -52,7 +53,7 @@ export const spellsRouter = router({
       });
 
       // When the forge is cooling the request joins the forge queue instead of failing.
-      const result = await createOrQueue(ctx.user.id, input, { sessionId: ctx.sessionId });
+      const result = await createOrQueue(ctx.user.id, input, { sessionId: ctx.sessionId, requestId });
 
       // A cooling forge is logged by the breaker as creation_blocked_spend_cap, and by the queue as creation_queued.
       const outcome = result.success
