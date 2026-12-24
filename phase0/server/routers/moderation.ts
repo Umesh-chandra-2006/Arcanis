@@ -52,9 +52,10 @@ export const moderationRouter = router({
       })
     )
     .mutation(async ({ ctx, input }) => {
-      const key = ctx.device.deviceId ?? ctx.ip ?? "unknown";
-      const limit = await hitRateLimit(`report:${key}`, 10, 3600);
-      if (!limit.allowed) throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "Thanks. We've received your reports." });
+      // Both, not either: the device cookie is the caller's to change, so on its own it is no limit.
+      const byDevice = ctx.device.deviceId ? await hitRateLimit(`report:${ctx.device.deviceId.slice(0, 64)}`, 10, 3600) : null;
+      const byIp = await hitRateLimit(`report:ip:${ctx.ip ?? "unknown"}`, 30, 3600);
+      if (byDevice?.allowed === false || !byIp.allowed) throw new TRPCError({ code: "TOO_MANY_REQUESTS", message: "Thanks. We've received your reports." });
       const owner = await ownerOf(input.targetType, input.targetId);
       if (owner === null) throw new TRPCError({ code: "NOT_FOUND" });
       await recordModerationEvent({

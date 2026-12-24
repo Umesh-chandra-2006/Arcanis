@@ -10,13 +10,19 @@ export interface RateLimitResult {
   retryAfterSeconds: number;
 }
 
+/** The column holds 191 characters. A longer key (an email can be 320) is shortened, never the window, or its count would never reset. */
+function bucketName(key: string, windowStart: number): string {
+  const suffix = `@${windowStart}`;
+  return `${key.slice(0, 191 - suffix.length)}${suffix}`;
+}
+
 /**
  * Counts one hit for `key` in the current window and reports whether it is
  * within `limit`. Atomic: a single upsert increments the counter.
  */
 export async function hitRateLimit(key: string, limit: number, windowSeconds: number, now = Date.now()): Promise<RateLimitResult> {
   const windowStart = Math.floor(now / 1000 / windowSeconds) * windowSeconds;
-  const bucket = `${key}@${windowStart}`.slice(0, 191);
+  const bucket = bucketName(key, windowStart);
   const expiresAt = new Date((windowStart + windowSeconds) * 1000);
   const db = requireDb();
   await db
@@ -35,7 +41,7 @@ export async function hitRateLimit(key: string, limit: number, windowSeconds: nu
 /** Reads the current window's count without adding a hit (for limits that count only failures). */
 export async function peekRateLimit(key: string, limit: number, windowSeconds: number, now = Date.now()): Promise<RateLimitResult> {
   const windowStart = Math.floor(now / 1000 / windowSeconds) * windowSeconds;
-  const bucket = `${key}@${windowStart}`.slice(0, 191);
+  const bucket = bucketName(key, windowStart);
   const [row] = await requireDb().select({ count: p0RateLimits.count }).from(p0RateLimits).where(sql`${p0RateLimits.bucket} = ${bucket}`);
   const count = row?.count ?? 0;
   return { allowed: count < limit, count, retryAfterSeconds: Math.max(1, Math.ceil(windowStart + windowSeconds - now / 1000)) };
@@ -47,7 +53,7 @@ export async function peekRateLimit(key: string, limit: number, windowSeconds: n
  */
 export async function releaseRateLimit(key: string, windowSeconds: number, now = Date.now()): Promise<void> {
   const windowStart = Math.floor(now / 1000 / windowSeconds) * windowSeconds;
-  const bucket = `${key}@${windowStart}`.slice(0, 191);
+  const bucket = bucketName(key, windowStart);
   await requireDb()
     .update(p0RateLimits)
     .set({ count: sql`${p0RateLimits.count} - 1` })
