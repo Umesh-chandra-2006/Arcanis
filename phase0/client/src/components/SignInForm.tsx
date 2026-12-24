@@ -210,12 +210,12 @@ export function SignInForm({ initialEmail = "", redirectTo = "/sanctum", newcome
         </p>
       )}
       <div className="flex justify-between text-[11px] text-muted-foreground">
-        <button type="button" className="underline hover:text-primary" onClick={() => sendCode()} disabled={request.isPending}>
+        <button type="button" className="py-2.5 underline hover:text-primary" onClick={() => sendCode()} disabled={request.isPending}>
           Send a new code
         </button>
         <button
           type="button"
-          className="underline hover:text-primary"
+          className="py-2.5 underline hover:text-primary"
           onClick={() => {
             setSentTo(null);
             setCode("");
