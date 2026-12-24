@@ -150,7 +150,8 @@ export async function registerOgRoutes(app: Express) {
   </head><body><a href="${baseUrl}/s/${spell.id}">${escapeHtml(spell.name)} on Arcanis</a><script>location.replace("/s/${spell.id}" + location.search)</script></body></html>`);
       }
 
-      const page = prodIndexHtml.replace(/<title>.*<\/title>/, "").replace("</head>", `${ogTags}
+      // A function, not a string: "$&" or "$'" in a spell's name would otherwise paste parts of the page into the tags.
+      const page = prodIndexHtml.replace(/<title>.*<\/title>/, "").replace("</head>", () => `${ogTags}
   </head>`);
       return res.status(200).set({ "Content-Type": "text/html" }).send(page);
     } catch (error) {

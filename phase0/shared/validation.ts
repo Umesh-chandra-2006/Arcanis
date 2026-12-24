@@ -1,12 +1,24 @@
 import { z } from "zod";
 import { CREATION_ENABLED } from "./taxonomy";
+import { cleanLine, cleanText, containsLink, hasVisibleText } from "./clean-text";
+
+// The raw length is checked first, then the cleaned text: a name of only unseen characters is no name.
+const spellName = z
+  .string()
+  .trim()
+  .min(1)
+  .max(64)
+  .transform(cleanLine)
+  .refine(hasVisibleText, "Give your spell a name people can see")
+  .refine((name) => !containsLink(name), "A spell's name can't hold a link or an address");
+const playerText = (max: number) => z.string().trim().min(1).max(max).transform(cleanText).refine(hasVisibleText, "Describe it in words people can see");
 
 export const SpellCreationInputSchema = z.object({
-  name: z.string().trim().min(1).max(64),
+  name: spellName,
   element: z.enum(CREATION_ENABLED.elements),
   category: z.enum(CREATION_ENABLED.categories),
   castType: z.enum(CREATION_ENABLED.castTypes).default("Instant"),
-  description: z.string().trim().min(1).max(1000),
+  description: playerText(1000),
 });
 
 export type SpellCreationInput = z.infer<typeof SpellCreationInputSchema>;
@@ -14,8 +26,8 @@ export type SpellCreationInput = z.infer<typeof SpellCreationInputSchema>;
 /** A mend (Master Doc 6.7): the change in words. Classification and tier come from the stored spell. */
 export const SpellMendInputSchema = z.object({
   spellId: z.string().min(1).max(36),
-  note: z.string().trim().min(1).max(500),
-  name: z.string().trim().min(1).max(64).optional(),
+  note: playerText(500),
+  name: spellName.optional(),
 });
 
 export type SpellMendInput = z.infer<typeof SpellMendInputSchema>;
@@ -68,7 +80,7 @@ export const SignInCodeSchema = z.object({
 export const ReviewSubmitSchema = z.object({
   spellId: z.string().min(1).max(36),
   rating: z.number().int().min(1).max(5),
-  comment: z.string().trim().min(1).max(500),
+  comment: playerText(500),
 });
 
 export const TrackEventSchema = z.object({
