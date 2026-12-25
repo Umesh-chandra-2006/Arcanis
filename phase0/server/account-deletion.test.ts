@@ -1,3 +1,5 @@
+import { execFileSync } from "node:child_process";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { nanoid } from "nanoid";
@@ -182,4 +184,13 @@ describeDb("deleteAccount", () => {
     });
     expect(await row(user.id)).toBeUndefined();
   });
+});
+
+describeDb("pnpm account:delete", () => {
+  it("connects by itself, outside the server", () => {
+    // Run the way the founder runs it. Every command used to stop at "Database not initialized".
+    const root = path.resolve(import.meta.dirname, "..");
+    const out = execFileSync(process.execPath, ["--import", "tsx", "scripts/account-deletion.ts", "status"], { cwd: root, env: process.env, encoding: "utf8" });
+    expect(out).toMatch(/No deletions are scheduled\.|@/);
+  }, 30_000);
 });
