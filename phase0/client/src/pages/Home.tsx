@@ -123,7 +123,7 @@ function Landing() {
               />
               <p className="text-[11px] text-muted-foreground">{AI_INPUT_NOTICE}</p>
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <a href="#featured" className="text-xs text-muted-foreground hover:text-primary">
+                <a href="#featured" className="py-2.5 text-xs text-muted-foreground hover:text-primary">
                   See examples first
                 </a>
                 <Button type="submit" size="lg" disabled={!draftName.trim() || !draftText.trim()}>

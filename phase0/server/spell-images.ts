@@ -4,6 +4,7 @@
 import sharp from "sharp";
 import type { CallContext, ImageResult } from "../shared/providers";
 import { putObject } from "./providers/storage";
+import { cleanLine } from "../shared/clean-text";
 
 export interface StoredSpellImages {
   imageUrl: string;
@@ -66,14 +67,70 @@ export async function cardVariant(bytes: Uint8Array): Promise<Buffer> {
   return sharp(bytes).resize(CARD.width, CARD.height, { fit: "cover", position: "attention" }).webp({ quality: 86 }).toBuffer();
 }
 
+/** How much of the share image a name may use before it runs into the art, in pixels from x = 72. */
+const NAME_WIDTH = 560;
+const NAME_LINES = 3;
+
+/** Rough width of a character in the bold serif, as a share of the font size. There is no text measuring here, so it errs wide. */
+function charWidth(char: string): number {
+  if (/[\p{M}\u200c\u200d\ufe0f]/u.test(char)) return 0;
+  if (/[iljtfrI.,:;'!|()\[\] ]/.test(char)) return 0.38;
+  if (/[mwMW@%]/.test(char)) return 1.02;
+  if (/[A-Z&]/.test(char)) return 0.78;
+  // Wide scripts and emoji fill a square; other scripts sit near one.
+  if (/[\u1100-\u11ff\u2e80-\u9fff\uac00-\ud7ff\uf900-\ufaff\uff00-\uff60]|\p{Extended_Pictographic}/u.test(char)) return 1.05;
+  return char.codePointAt(0)! > 0x24f ? 0.85 : 0.6;
+}
+
+const textWidth = (text: string) => Array.from(text).reduce((sum, char) => sum + charWidth(char), 0);
+
+/**
+ * Breaks a name into lines that stay clear of the art, at the largest size that
+ * fits. Names can be 64 characters: cut at 40 on one line, a long one used to
+ * lose its end and run off the picture.
+ */
+export function fitName(name: string): { lines: string[]; size: number } {
+  for (const size of [64, 52, 44, 38, 34]) {
+    const max = NAME_WIDTH / size;
+    const lines: string[] = [];
+    let line = "";
+    for (const word of name.split(" ")) {
+      let rest = word;
+      const joined = line ? `${line} ${rest}` : rest;
+      if (textWidth(joined) <= max) {
+        line = joined;
+        continue;
+      }
+      if (line) lines.push(line);
+      // One word wider than a line is broken, never cut off.
+      while (textWidth(rest) > max) {
+        const chars = Array.from(rest);
+        let end = chars.length;
+        while (end > 1 && textWidth(chars.slice(0, end).join("")) > max) end--;
+        lines.push(chars.slice(0, end).join(""));
+        rest = chars.slice(end).join("");
+      }
+      line = rest;
+    }
+    if (line) lines.push(line);
+    // Three lines of the larger sizes would climb into the Arcanis mark above.
+    if (lines.length <= (size > 44 ? 2 : NAME_LINES)) return { lines, size };
+    if (size === 34) return { lines: [...lines.slice(0, NAME_LINES - 1), `${lines[NAME_LINES - 1].slice(0, -1)}\u2026`], size };
+  }
+  return { lines: [name], size: 34 };
+}
+
 /**
  * Composed share image: the art on the right, spell name, element and the
  * Arcanis mark on a black and gold panel. Not a crop of the square art.
  */
 export async function ogVariant(bytes: Uint8Array, meta: { name: string; element: string; accent: string }): Promise<Buffer> {
   const art = await sharp(bytes).resize(630, 630, { fit: "cover", position: "attention" }).toBuffer();
-  const name = escapeXml(meta.name.slice(0, 40));
-  const size = name.length > 22 ? 52 : 64;
+  const { lines, size } = fitName(cleanLine(meta.name));
+  // The last line keeps its place above the element, so a short name looks as it always did.
+  const nameText = lines
+    .map((line, i) => `<text x="72" y="${300 - Math.round((lines.length - 1 - i) * size * 1.15)}" font-family="Georgia, 'DejaVu Serif', serif" font-size="${size}" font-weight="bold" fill="#f3e6c4">${escapeXml(line)}</text>`)
+    .join("\n  ");
   const overlay = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${OG.width}" height="${OG.height}">
   <defs>
     <linearGradient id="fade" x1="0" x2="1" y1="0" y2="0">
@@ -86,7 +143,7 @@ export async function ogVariant(bytes: Uint8Array, meta: { name: string; element
   <rect x="18" y="18" width="${OG.width - 36}" height="${OG.height - 36}" fill="none" stroke="#c9a24b" stroke-width="3"/>
   <rect x="28" y="28" width="${OG.width - 56}" height="${OG.height - 56}" fill="none" stroke="${meta.accent}" stroke-opacity="0.6" stroke-width="1.5"/>
   <text x="72" y="120" font-family="Georgia, 'DejaVu Serif', serif" font-size="26" letter-spacing="10" fill="#c9a24b">ARCANIS</text>
-  <text x="72" y="300" font-family="Georgia, 'DejaVu Serif', serif" font-size="${size}" font-weight="bold" fill="#f3e6c4">${name}</text>
+  ${nameText}
   <text x="72" y="360" font-family="Georgia, 'DejaVu Serif', serif" font-size="30" fill="${meta.accent}">${escapeXml(meta.element)} spell</text>
   <text x="72" y="540" font-family="Georgia, 'DejaVu Serif', serif" font-size="24" fill="#9a8f78">Forged by a player. Describe yours.</text>
 </svg>`);

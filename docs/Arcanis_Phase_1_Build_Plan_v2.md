@@ -1,7 +1,14 @@
-# Arcanis: Phase 1 Build Plan v2.9
+# Arcanis: Phase 1 Build Plan v2.11
 
-**Agent-facing implementation document. Companion to Master Documentation v7.9 (the bible) and Phase Plan v2.5.**
+**Agent-facing implementation document. Companion to Master Documentation v7.12 (the bible) and Phase Plan v2.7.**
 **Supersedes:** Phased Build Plan v1.0. File name keeps "v2" so links stay stable.
+
+## What changed in v2.11 (2026-12-25)
+
+Founder decision from the second launch audit (Master Doc v7.12). No migration. v2.10 is the battle release, on the `phase-1b` branch.
+
+- **First free Spark grant (Section 5):** the device cookie is still strictly once. Up to 10 accounts with the same browser signature on one network can each get it: `GRANTS_PER_SIGNATURE` in `phase0/server/spark.ts`, a launch setting to review after the first 25 players.
+- **One press, one spell:** `spells.create` takes an optional `requestId`, one per press. A repeat of the same request waits for the first and gets its answer (`server/forge-replay.ts`).
 
 ## What changed in v2.9 (2026-11-03)
 
@@ -219,7 +226,7 @@ Rules from Master Doc Section 18. Implementation requirements:
   - Device fingerprint recorded at signup and at generation; cap accounts per device and per IP range per day
   - New-account throttle: first 24 hours have a lower generation rate ceiling
   - Hard per-identity generation ceilings per hour and per day regardless of Spark balance
-- **First free Spark grant** on email confirmation, once per device fingerprint (a second account on the same device does not get the grant).
+- **First free Spark grant** on email confirmation, once per device (a second account on the same device does not get the grant). v2.11: the browser signature is not a person, so up to 10 accounts with the same browser signature on one network can each get it (`GRANTS_PER_SIGNATURE`, a launch setting to review after the first 25 players).
 - **Referral:** referral code attached to the preview link. Inviter and invitee each get a small Spark bonus when the invitee completes their first successful creation. Self-referral and same-device referral are rejected. Bonus is pending until the first creation passes verification.
 - **Rate limiting** per user, per IP, and per device on auth, generation, and battle endpoints. v2.1: process memory or MySQL is acceptable while there is exactly one instance; move to Redis before adding a second instance.
 

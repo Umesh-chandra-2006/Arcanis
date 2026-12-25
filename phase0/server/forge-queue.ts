@@ -14,6 +14,7 @@ import { getBreakerStatus } from "./spend-breaker";
 import { getSparkBalance } from "./spark";
 import { trackEvent } from "./analytics";
 import { VALIDATION_MESSAGES } from "../shared/constants";
+import { idForRequest, isDuplicateKey } from "./forge-replay";
 
 export const FORGE_QUEUE = {
   /** Waiting requests one player may hold. */
@@ -41,7 +42,7 @@ export type QueuedCreationResult =
 const WAITING = ["queued", "forging"] as const;
 
 /** Adds a creation request to the line. The caller has already been refused by the breaker. */
-export async function enqueueCreation(userId: number, input: unknown, sessionId?: string | null): Promise<QueuedCreationResult> {
+export async function enqueueCreation(userId: number, input: unknown, sessionId?: string | null, requestId?: string): Promise<QueuedCreationResult> {
   const parsed = SpellCreationInputSchema.safeParse(input);
   if (!parsed.success) {
     return { success: false, code: "invalid_input", error: `Invalid input: ${parsed.error.issues[0]?.message ?? "unknown"}` };
@@ -59,8 +60,13 @@ export async function enqueueCreation(userId: number, input: unknown, sessionId?
   if (mine.length >= FORGE_QUEUE.maxPerPlayer) {
     return { success: false, code: "queue_full", error: FORGE_QUEUE_FULL_MESSAGE, sparkBalance: balance };
   }
-  const id = nanoid(36);
-  await db.insert(p0ForgeQueue).values({ id, userId, input: parsed.data });
+  const id = requestId ? idForRequest(userId, requestId, "queue") : nanoid(36);
+  try {
+    await db.insert(p0ForgeQueue).values({ id, userId, input: parsed.data });
+  } catch (error) {
+    // The same press arrived twice: it already has its place in line.
+    if (!requestId || !isDuplicateKey(error)) throw error;
+  }
   const [ahead] = await db
     .select({ n: sql<string>`COUNT(*)` })
     .from(p0ForgeQueue)
@@ -74,11 +80,11 @@ export async function enqueueCreation(userId: number, input: unknown, sessionId?
 export async function createOrQueue(
   userId: number,
   input: unknown,
-  options: { sessionId?: string | null; create?: typeof createSpell } = {}
+  options: { sessionId?: string | null; requestId?: string; create?: typeof createSpell } = {}
 ): Promise<QueuedCreationResult> {
-  const result = await (options.create ?? createSpell)(userId, input, { sessionId: options.sessionId });
+  const result = await (options.create ?? createSpell)(userId, input, { sessionId: options.sessionId, requestId: options.requestId });
   if (result.code !== "forge_cooling") return result;
-  return enqueueCreation(userId, input, options.sessionId);
+  return enqueueCreation(userId, input, options.sessionId, options.requestId);
 }
 
 const RETRYABLE: ReadonlySet<CreationErrorCode | undefined> = new Set<CreationErrorCode | undefined>(["generation_failed"]);

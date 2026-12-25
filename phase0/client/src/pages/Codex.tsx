@@ -42,7 +42,7 @@ export default function Codex() {
                 key={s}
                 type="button"
                 onClick={() => setSort(s)}
-                className={cn("rounded-full px-3 py-1 transition-colors", sort === s ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-primary")}
+                className={cn("min-h-9 rounded-full px-3 py-1 transition-colors", sort === s ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-primary")}
               >
                 {s === "new" ? "Newest" : "Top"}
               </button>
