@@ -1,7 +1,11 @@
-# Arcanis: Phase Plan v2.5
+# Arcanis: Phase Plan v2.7
 
-**Companion to: Arcanis Master Documentation v7.9 (the bible)**
+**Companion to: Arcanis Master Documentation v7.12 (the bible)**
 **Status:** Commercial product. Supersedes the build order in the old Phased Build Plan v1.0 and Section 24 of Master Doc v6.0. File name keeps "v2" so links stay stable.
+
+## What changed in v2.7 (2026-12-25)
+
+Tracks Master Doc v7.12 (free Spark for friends with the same phone model on one network). No phase, gate or threshold changes. Review the limit of 10 after the first 25 players. v2.6 is the battle release, on the `phase-1b` branch.
 
 ## What changed in v2.5 (2026-11-03)
 

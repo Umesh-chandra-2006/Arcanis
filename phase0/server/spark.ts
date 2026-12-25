@@ -236,6 +236,7 @@ export interface DeviceSignals {
  * was told "You're out of Spark" on the first screen, and the invite that
  * brought them was refused as the inviter's own device. The device cookie is
  * still strictly once, and every account needs its own emailed code.
+ * A launch setting (Master Doc v7.12): review it after the first 25 players.
  */
 export const GRANTS_PER_SIGNATURE = 10;
 

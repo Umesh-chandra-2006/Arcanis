@@ -1,12 +1,20 @@
 __ARCANIS__
 
 Game Design Document, Master Reference
-*Complete Vision Blueprint | Version 7.10*
+*Complete Vision Blueprint | Version 7.12*
 
 Author: Umesh Chandra Tirumani
 Status: Architecture Complete | Phase 1 in progress | **Commercial Product**
 
-*Formerly "Magic Spar." Renamed to Arcanis. Version 7.10 supersedes all prior versions, including v7.9, v7.8, v7.7, v7.6, v7.5, v7.4, v7.3, v7.2, v7.1, v7.0 and v6.0. This is the authoritative reference document ("the bible") for the project. The file name keeps "v7" so links stay stable.*
+*Formerly "Magic Spar." Renamed to Arcanis. Version 7.12 supersedes all prior versions, including v7.11, v7.10, v7.9, v7.8, v7.7, v7.6, v7.5, v7.4, v7.3, v7.2, v7.1, v7.0 and v6.0. This is the authoritative reference document ("the bible") for the project. The file name keeps "v7" so links stay stable.*
+
+---
+
+## VERSION 7.12, WHAT CHANGED FROM v7.10 (2026-12-25)
+
+Founder decision from the second launch audit. v7.11 is the battle release, written on the `phase-1b` branch; this version number leaves room for it.
+
+- **Free Spark at sign-up (changes Section 22.1).** The device identifier still gets the signup grant strictly once. The browser signature no longer counts as one person, because phones of one model share it: up to 10 accounts with the same browser signature on one network can each get the grant. The 10 is a launch setting, to be reviewed after the first 25 players.
 
 ---
 
@@ -1259,7 +1267,7 @@ The currency that pays for anything that consumes real generation cost: spell cr
 - **Never earned through gameplay**, this is a deliberate, load-bearing separation. Spark is the money-facing currency; mixing it with earnable soft currency would make its real cost basis impossible to reason about and would open the door to farming real generation cost for free.
 - Unused Spark **rolls forward** rather than evaporating on a weekly reset, within a reasonable cap, so paying players don't feel penalized for an inactive week.
 
-**Phase 1a values (v7.2, founder; signup grant changed to 3 in v7.4):** 1 Spark per creation. Signup grant 3 (once per device). Weekly free allowance 3. Rollover cap 10 (the allowance does not top a balance above 10). Referral bonus 3 to the inviter (Section 23.3). While providers run on free tiers, the app's daily creation limit (Phase 1 Build Plan Section 7.7) keeps total creations inside provider quotas regardless of balances.
+**Phase 1a values (v7.2, founder; signup grant changed to 3 in v7.4):** 1 Spark per creation. Signup grant 3 (once per device; v7.12: up to 10 accounts with the same browser signature on one network, a launch setting to review after the first 25 players). Weekly free allowance 3. Rollover cap 10 (the allowance does not top a balance above 10). Referral bonus 3 to the inviter (Section 23.3). While providers run on free tiers, the app's daily creation limit (Phase 1 Build Plan Section 7.7) keeps total creations inside provider quotas regardless of balances.
 
 ### Refinement Runes (Refinement Currency, v7.6)
 
