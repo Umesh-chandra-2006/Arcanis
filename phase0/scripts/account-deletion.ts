@@ -4,11 +4,20 @@
 //   pnpm account:delete schedule <email>      30 days ahead; emails now, then at 15 and 7 days; the daily job deletes
 //   pnpm account:delete cancel <email>
 //   pnpm account:delete now <email> --confirm  no waiting, for an account that belongs to someone under 18
+import fs from "node:fs";
 import path from "node:path";
 
-process.loadEnvFile?.(path.resolve(import.meta.dirname, "../../.env"));
+const envFile = path.resolve(import.meta.dirname, "../../.env");
+if (fs.existsSync(envFile)) process.loadEnvFile?.(envFile);
 
+const { getDb } = await import("../server/db");
 const { cancelAccountDeletion, deleteAccount, scheduleAccountDeletion, scheduledDeletions, AccountDeletionError } = await import("../server/account-deletion");
+
+// The deletion code expects an open connection, which the server makes at start and a script has to make itself.
+if (!(await getDb())) {
+  console.error("DATABASE_URL is not set.");
+  process.exit(1);
+}
 
 const [command, email] = process.argv.slice(2);
 try {
