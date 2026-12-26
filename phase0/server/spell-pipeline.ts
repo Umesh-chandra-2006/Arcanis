@@ -29,6 +29,7 @@ import { GENERATION_RETRIES, RESEARCH_EXEMPT_SPELLS, VALIDATION_MESSAGES } from 
 
 export type CreationErrorCode =
   | "invalid_input"
+  | "name_blocked"
   | "restricted"
   | "forge_cooling"
   | "too_many_failures"
@@ -474,6 +475,11 @@ export async function createSpell(
   const [user] = await db.select().from(p0Users).where(eq(p0Users.id, userId)).limit(1);
   if (!user || !canCreate(user, now)) {
     return { success: false, code: "restricted", error: VALIDATION_MESSAGES.ACCOUNT_RESTRICTED };
+  }
+
+  // The name is public. Refused before anything is opened or spent, and without a strike: the list can be wrong.
+  if (containsProfanity(data.name)) {
+    return { success: false, code: "name_blocked", error: VALIDATION_MESSAGES.SPELL_NAME_BLOCKED };
   }
 
   // The same press arriving again gets the first one's answer, and pays nothing.

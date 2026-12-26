@@ -25,7 +25,7 @@ export const MageNameSchema = z
 /** Validates, moderates and stores a mage name. Throws a TRPCError the player can read. */
 async function saveName(userId: number, raw: string): Promise<string> {
   const name = raw.replace(/\s+/g, " ");
-  if (containsProfanity(name)) throw new TRPCError({ code: "BAD_REQUEST", message: "Pick another name." });
+  if (containsProfanity(name, { mageName: true })) throw new TRPCError({ code: "BAD_REQUEST", message: "Pick another name." });
   // A taken name is refused before the moderation call, so trying names that exist costs no check.
   const db = requireDb();
   const [taken] = await db.select({ id: p0Users.id }).from(p0Users).where(and(eq(p0Users.username, name), ne(p0Users.id, userId))).limit(1);

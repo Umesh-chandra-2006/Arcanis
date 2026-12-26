@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { CREATION_ENABLED } from "./taxonomy";
+import { VALIDATION_MESSAGES } from "./constants";
 import { cleanLine, cleanText, containsLink, hasVisibleText } from "./clean-text";
 
 // The raw length is checked first, then the cleaned text: a name of only unseen characters is no name.
@@ -80,7 +81,7 @@ export const SignInCodeSchema = z.object({
 export const ReviewSubmitSchema = z.object({
   spellId: z.string().min(1).max(36),
   rating: z.number().int().min(1).max(5),
-  comment: playerText(500),
+  comment: playerText(500).refine((text) => !containsLink(text), VALIDATION_MESSAGES.REVIEW_LINK),
 });
 
 export const TrackEventSchema = z.object({
