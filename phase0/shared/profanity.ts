@@ -1,3 +1,4 @@
+import { ENGLISH_LETTERS, NATIVE_SCRIPT, SHORT_FORMS } from "./telugu-hindi-words";
 import { buildWordFilter } from "./word-filter";
 
 /**
@@ -35,7 +36,10 @@ const matches = buildWordFilter({
     twat: ["s"],
     porn: ["o", "os", "star", "stars", "hub", "ography", "ographic"],
     kys: [],
+    ...Object.fromEntries(ENGLISH_LETTERS.map((word) => [word, []])),
   },
+  typedAsOne: SHORT_FORMS,
+  native: NATIVE_SCRIPT,
   insideNames: ["slut", "shitty", "shithead", "shitlord", "dickhead", "pussy", "rapist", "tranny", "retard", "wanker", "pornhub", "pornstar", "raghead", "towelhead"],
   allowed: [
     /\bscunthorpe\b/g,

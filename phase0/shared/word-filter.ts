@@ -9,6 +9,10 @@ export interface WordLists {
   anywhere: string[];
   /** Matched as whole words, with the endings listed for each. */
   words: Record<string, string[]>;
+  /** Short forms, matched only when typed as one word. */
+  typedAsOne?: string[];
+  /** Words and phrases in Devanagari or Telugu script, matched whole. */
+  native?: string[];
   /** Matched inside longer words in a mage name only, where words are often joined. */
   insideNames: string[];
   /** Honest phrases and words that contain a listed one. Patterns, on lower case text. */
@@ -59,17 +63,35 @@ const dropInner = (text: string) => text.replace(/(?<=[a-z0-9])[._~'\u2019\u00b7
 /** "OneTwo" is read as "One Two". */
 const splitCapitals = (text: string) => text.replace(/([\p{Ll}\p{N}])(\p{Lu})/gu, "$1 $2").replace(/(\p{Lu})(\p{Lu}\p{Ll})/gu, "$1 $2");
 
+/** Devanagari and Telugu letters and signs, without the scripts' digits and full stops. */
+const NATIVE_LETTER = "[\\u0900-\\u0963\\u0971-\\u097f\\u0c00-\\u0c65]";
+/** One form for the usual ways to write the same word: with or without the dot below, and either sign for a nasal. */
+function foldNative(text: string): string {
+  return text
+    .normalize("NFD")
+    .replace(/[\u093c\p{Cf}]/gu, "")
+    .normalize("NFC")
+    .replace(/\u0901/g, "\u0902")
+    .replace(/\u0923\u094d(?=\u0921)/g, "\u0902");
+}
+
 export function buildWordFilter(lists: WordLists): (text: string, options?: { mageName?: boolean }) => boolean {
   const whole = Object.entries(lists.words).map(([word, endings]) => `${pattern(word)}${endings.length ? `(?:${oneOf(endings)})?` : ""}`);
   const listed = new RegExp(`${oneOf(lists.anywhere)}|(?<![a-z])(?:${whole.join("|")})(?![a-z])`);
   const inside = new RegExp(oneOf(lists.insideNames));
+  const typedAsOne = lists.typedAsOne?.length ? new RegExp(`(?<![a-z])(?:${lists.typedAsOne.join("|")})(?![a-z])`) : null;
+  const native = lists.native?.length
+    ? new RegExp(`(?<!${NATIVE_LETTER})(?:${lists.native.map((word) => foldNative(word).replace(/ /g, "\\s+")).join("|")})(?!${NATIVE_LETTER})`)
+    : null;
 
   return (text, options = {}) => {
     if (!text) return false;
+    if (native?.test(foldNative(text))) return true;
     const forms = [text];
     if (options.mageName) forms.push(splitCapitals(text));
     for (const form of forms) {
       const folded = lists.allowed.reduce((rest, honest) => rest.replace(honest, " "), fold(form));
+      if (typedAsOne?.test(folded)) return true;
       for (const reading of [folded, joinSpaced(folded), dropInner(folded)]) {
         if (listed.test(reading)) return true;
         if (options.mageName && inside.test(reading)) return true;

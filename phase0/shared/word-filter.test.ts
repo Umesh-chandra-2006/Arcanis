@@ -5,6 +5,8 @@ import { buildWordFilter } from "./word-filter";
 const blocked = buildWordFilter({
   anywhere: ["blorfit"],
   words: { zint: ["s", "ing"], quozz: [] },
+  typedAsOne: ["zqx"],
+  native: ["\u091f\u094b\u092a\u0940\u0932\u093e", "\u091f\u0902\u0921\u0940\u0932 \u092a\u0940\u0932\u093e", "\u0c1f\u0c4b\u0c2a\u0c40\u0c32\u0c3e"],
   insideNames: ["zint"],
   allowed: [/\bzint garden\b/g],
 });
@@ -33,6 +35,18 @@ describe("word filter", () => {
       expect(blocked(name, { mageName: true }), name).toBe(true);
     }
     expect(blocked("BigMint99", { mageName: true })).toBe(false);
+  });
+
+  it("matches short forms typed as one word", () => {
+    for (const text of ["zqx", "ZQX!", "a zqx day", "zqx99"]) expect(blocked(text), text).toBe(true);
+    for (const text of ["zebra", "quartz", "zq garden"]) expect(blocked(text), text).toBe(false);
+  });
+
+  it("matches words in Devanagari and Telugu script", () => {
+    for (const text of ["\u091f\u094b\u092a\u0940\u0932\u093e", "\u0915\u092e\u0932 \u091f\u094b\u092a\u0940\u0932\u093e\u0964", "\u091f\u0901\u0921\u0940\u0932  \u092a\u0940\u0932\u093e", "\u0c1f\u0c4b\u0c2a\u0c40\u0c32\u0c3e!"]) {
+      expect(blocked(text), text).toBe(true);
+    }
+    for (const text of ["\u091f\u094b\u092a\u0940", "\u092a\u0940\u0932\u093e", "\u0915\u092e\u0932", "\u0c1f\u0c4b\u0c2a\u0c40"]) expect(blocked(text), text).toBe(false);
   });
 
   it("stays quick on long, awkward text", () => {
