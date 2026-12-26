@@ -1,10 +1,14 @@
 import { SESSION_CHECK_ERR_MSG, TERMS_UPDATE_ERR_MSG, UNAUTHED_ERR_MSG } from "../../shared/constants";
 import { initTRPC, TRPCError } from "@trpc/server";
 import superjson from "superjson";
+import { ZodError } from "zod";
 import type { TrpcContext } from "./context";
 
 const t = initTRPC.context<TrpcContext>().create({
   transformer: superjson,
+  // A refused form says why in words ("A spell's name can't hold a link"), not as a list of issues in JSON.
+  errorFormatter: ({ shape, error }) =>
+    error.cause instanceof ZodError ? { ...shape, message: error.cause.issues[0]?.message ?? shape.message } : shape,
 });
 
 export const router = t.router;

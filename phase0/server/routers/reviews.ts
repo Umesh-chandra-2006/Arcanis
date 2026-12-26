@@ -6,6 +6,7 @@ import { getDb, requireDb } from "../db";
 import { p0Reviews, p0Spells, p0Users } from "../../drizzle/schema";
 import { ReviewSubmitSchema } from "../../shared/validation";
 import { VALIDATION_MESSAGES } from "../../shared/constants";
+import { containsProfanity } from "../../shared/profanity";
 import { trackEvent } from "../analytics";
 import { moderate, recordModerationEvent, type PolicyDecision } from "../moderation";
 import { semanticCheck } from "../semantic-check";
@@ -100,6 +101,9 @@ export const reviewsRouter = router({
       throw new TRPCError({ code: "BAD_REQUEST", message: VALIDATION_MESSAGES.SPELL_NOT_FOUND });
     }
     if (ctx.user.bannedAt) throw new TRPCError({ code: "FORBIDDEN", message: VALIDATION_MESSAGES.ACCOUNT_RESTRICTED });
+
+    // The word list costs nothing, so it comes before the paid checks. No strike: the list can be wrong.
+    if (containsProfanity(input.comment)) throw new TRPCError({ code: "BAD_REQUEST", message: VALIDATION_MESSAGES.REVIEW_BLOCKED });
 
     // Each review runs moderation (and Layer 2c when borderline) and costs no Spark, so it has its own limit.
     await limitAiCheck("review", ctx.user.id);

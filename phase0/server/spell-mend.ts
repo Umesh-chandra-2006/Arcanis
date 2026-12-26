@@ -14,6 +14,7 @@ import { SpellMendInputSchema } from "../shared/validation";
 import { allocationPromptFields, computeBudgetSpec, type BudgetSpec } from "../shared/power-budget";
 import { toPublicSpell, type PublicSpell } from "../shared/spell-view";
 import { VALIDATION_MESSAGES, STONES } from "../shared/constants";
+import { containsProfanity } from "../shared/profanity";
 import {
   defaultDeps,
   describeCategory,
@@ -32,6 +33,7 @@ import { addAbuseStrike, canCreate } from "./abuse";
 
 export type MendErrorCode =
   | "invalid_input"
+  | "name_blocked"
   | "not_allowed"
   | "restricted"
   | "forge_cooling"
@@ -131,6 +133,10 @@ export async function mendSpell(
   const [original] = await db.select().from(p0Spells).where(eq(p0Spells.id, data.spellId)).limit(1);
   if (!original || original.ownerId !== userId || original.isPlatformSpell || isTakenDown(original)) {
     return { success: false, code: "not_allowed", error: VALIDATION_MESSAGES.MEND_NOT_ALLOWED };
+  }
+
+  if (data.name && containsProfanity(data.name)) {
+    return { success: false, code: "name_blocked", error: VALIDATION_MESSAGES.SPELL_NAME_BLOCKED };
   }
 
   // A mend is a generation, so the daily breaker applies. Nothing is reserved and nothing is queued.
