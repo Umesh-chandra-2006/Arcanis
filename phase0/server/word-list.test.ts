@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { eq } from "drizzle-orm";
 import { nanoid } from "nanoid";
 import { containsProfanity } from "../shared/profanity";
+import { ENGLISH_LETTERS, NATIVE_SCRIPT, SHORT_FORMS } from "../shared/telugu-hindi-words";
 import { containsLink } from "../shared/clean-text";
 import { ReviewSubmitSchema, SpellCreationInputSchema } from "../shared/validation";
 import { VALIDATION_MESSAGES } from "../shared/constants";
@@ -48,7 +49,29 @@ const FANTASY = list(`
   No. 9, 1.5 Suns, 1000000000 Suns, 10 000 000 000 Stars, 2026-12-25, Year 2026, 9999 Damage, 3.14159 Pi, Mr.Freeze.Frame, St. Elmo's Fire, Dot of Light, Come in. Me first, Fire... in me, A dot in the sky, Connect the Dots
 `);
 
+/** Everyday Telugu and Hindi words and names. */
+const TELUGU_HINDI = list(`
+  dengue, Dengue Fever Ward, Lambadi, lambada, Lambada Dance, Lambani, Gandhi, Gandharva, Gandiva, Chudail, Mundaka, Laura, Lanka, Lavanya, Modugula, Pooja, Guddu, Kutir
+  चोटी, चाट, चीता, छूट, छोड़ना, चूना, चौदह, चाँद, लड़का, लड़ाई, लड्डू, लाड़, लोड, लड़ी, गेंद, गोंद, गाड़ी, गुड़, गाँव, गंध, गांधी, झंडा, झाड़ू, राँची, रंग, रानी, रौंदना, भेड़, भाड़ा, भड़कना, हिजरी, हीरा, हरा, हिरण, कटा, काटा, कटोरा, कुटिया
+  माँ की चिट्ठी, बेटी, बहन, आग का गोला, अग्नि बाण
+  లంక, లంచం, లంచ్, లాంతరు, మొద్దు, మడ్డి, మొగ్గ, ముద్ద, పూలు, పాకు, పేక, పాక, పీక, పువ్వు, గుడ్డ, గద్ద, గుడి, గుడ్డు, గద్దె, డెంగీ, డెంగ్యూ, దిగు, దొంగ, దంగల్, లంబాడీ, లంబాడా, కొబ్బరి, కజ్జా, కొయ్య, మొండి, లవంగం, లోయ, లావా
+  నిప్పు బాణం, అగ్ని గోళం
+`);
+
 describe("the word list on honest writing", () => {
+  it("refuses every approved Telugu and Hindi word", () => {
+    for (const word of [...ENGLISH_LETTERS, ...SHORT_FORMS, ...NATIVE_SCRIPT]) {
+      for (const text of [word, word.toUpperCase(), `The ${word}!`]) expect(containsProfanity(text), text).toBe(true);
+    }
+  });
+
+  it("lets everyday Telugu and Hindi through, in both ways of writing", () => {
+    for (const text of TELUGU_HINDI) {
+      expect(containsProfanity(text), text).toBe(false);
+      expect(containsProfanity(text, { mageName: true }), text).toBe(false);
+    }
+  });
+
   it("lets Indian names through, as mage names and as spell names", () => {
     for (const name of INDIAN_NAMES) {
       expect(MageNameSchema.safeParse(name).success, name).toBe(true);
@@ -135,6 +158,20 @@ describeDb("where the word list applies", () => {
     await expect(api.profile.setName({ name: "Old Bitch" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
     const [row] = await requireDb().select().from(p0Users).where(eq(p0Users.id, user.id));
     expect(row.abuseStrikes).toBe(0);
+    // Words with an innocent meaning too: refused, and nothing more.
+    await grantSpark(user.id, 2, "admin_adjust", `words:${user.id}`);
+    const text = vi.fn();
+    const moderate = vi.fn();
+    for (const word of ["chutiya", "lanja", "harami", "bhadwa", "kojja", "dengu"]) {
+      await expect(api.reviews.submit({ spellId: id, rating: 3, comment: `The ${word} spell` }), word).rejects.toMatchObject({ message: VALIDATION_MESSAGES.REVIEW_BLOCKED });
+      await expect(api.profile.setName({ name: `Mage ${word}` }), word).rejects.toMatchObject({ code: "BAD_REQUEST" });
+      expect(await createSpell(user.id, { ...input, name: `${word} bolt` }, { deps: { text, moderate } as never }), word).toMatchObject({ success: false, code: "name_blocked" });
+    }
+    expect(text).not.toHaveBeenCalled();
+    expect(moderate).not.toHaveBeenCalled();
+    expect((await getSparkBalance(user.id)).balance).toBe(2);
+    const [after] = await requireDb().select().from(p0Users).where(eq(p0Users.id, user.id));
+    expect(after.abuseStrikes).toBe(0);
     await api.reviews.submit({ spellId: id, rating: 5, comment: "Harshit's shield, until dawn. Lovely." });
   });
 });
